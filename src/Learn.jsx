@@ -1,5 +1,5 @@
 import React, {useState,useEffect} from 'react'
-import {ArrowUp, BookOpen, Brain, GraduationCap, Sparkles} from 'lucide-react'
+import {ArrowUp} from 'lucide-react'
 import {answer,format,lesson,matchQuestion,signed,starters,kepler,confirmations} from './insights.js'
 import {quiz} from './math.js'
 
@@ -43,11 +43,11 @@ function Ask({facts,points}) {
     return ()=>controller.abort()
   },[question,facts,points])
   return <section className="ask">
-    <h2><Sparkles size={21}/> Ask Orbit about this dataset</h2>
+    <h2>Ask Orbit about this dataset</h2>
     <form onSubmit={e=>{e.preventDefault();if(text.trim()){send(text.trim());setText('')}}}>
       <input aria-label="Ask Orbit" maxLength={180} value={text} onChange={e=>setText(e.target.value)}
         placeholder={'Compare '+facts.start+' and '+facts.end+'…'}/>
-      <button aria-label="Ask question" disabled={!text.trim()}><ArrowUp size={20}/></button>
+      <button aria-label="Ask question" disabled={!text.trim()}>Ask <ArrowUp size={16}/></button>
     </form>
     <div className="chips">{starters(facts).map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
     {question&&<div className="reply" aria-live="polite"><b>{question}</b><p>{busy?'Checking the chart…':reply}</p>
@@ -104,11 +104,11 @@ function Concept({facts:a}) {
 
 export default function Learn({facts,points}) {
   const [tab,choose] = useState(0)
-  const tabs = [[BookOpen,'Story'],[GraduationCap,'Concept'],[Brain,'Quiz']]
+  const tabs = ['Story','Concept','Quiz']
   const key = JSON.stringify(facts)
   return <section className="learn">
     <div className="workspace">
-      <div className="modes" role="tablist" aria-label="Learning workspace">{tabs.map(([Icon,title],i)=><button key={title} id={"learn-tab-"+i} role="tab" aria-selected={i===tab} aria-controls="learn-panel" onClick={()=>choose(i)}><Icon size={18}/>{title}</button>)}</div>
+      <div className="modes" role="tablist" aria-label="Learning workspace">{tabs.map((title,i)=><button key={title} id={"learn-tab-"+i} role="tab" aria-selected={i===tab} aria-controls="learn-panel" onClick={()=>choose(i)}>{title}</button>)}</div>
       <div id="learn-panel" role="tabpanel" aria-labelledby={"learn-tab-"+tab} key={key+":"+tab}>
         {tab===0?<Story facts={facts}/>:tab===1?<Concept facts={facts}/>:<Quiz facts={facts}/>}
       </div>
