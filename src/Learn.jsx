@@ -12,7 +12,7 @@ async function consult(payload,signal) {
       method:'POST',headers:{'content-type':'application/json'},body,
       signal:AbortSignal.any([signal,AbortSignal.timeout(8500)])
     })
-    if (!response.ok) return {reason:'HTTP '+response.status}
+    if (!response.ok) return
     const result = await response.json()
     if (result.mode==='local') return result
     if (result.mode==='groq') {
@@ -20,7 +20,7 @@ async function consult(payload,signal) {
       cache.set(body,result)
       return result
     }
-  } catch { return {reason:'connection'} }
+  } catch { return }
 }
 
 function Ask({facts,points}) {
@@ -73,7 +73,7 @@ function Story({facts}) {
   useEffect(()=>{
     const controller = new AbortController()
     const timer = setTimeout(()=>consult(facts,controller.signal).then(result=>{
-      if (!controller.signal.aborted) setResponse({key,cards:result?.cards,reason:result?.reason})
+      if (!controller.signal.aborted) setResponse({key,cards:result?.cards})
     }),250)
     return ()=>{clearTimeout(timer);controller.abort()}
   },[key])
@@ -85,7 +85,7 @@ function Story({facts}) {
       <p>{cards?.[i]?.body||[fallback.hook,fallback.twist,fallback.takeaway][i]}</p>
       {i===1&&facts.kind==='space'&&confirmations[facts.spikes[0][0]]&&<a href={confirmations[facts.spikes[0][0]].url}>NASA · Kepler ↗</a>}
     </article>)}</div>
-    <small className="story-status">{cards?'Groq-assisted story':'Chart-based story'}{location.hostname.startsWith('deploy-preview-')&&response?.reason?" / "+response.reason:""} · Numbers calculated in Orbit</small></>
+    <small className="story-status">{cards?'Groq-assisted story':'Chart-based story'} · Numbers calculated in Orbit</small></>
 }
 
 function Concept({facts:a}) {

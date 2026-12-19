@@ -72,9 +72,9 @@ export function storyEvidence(a) {
     : a.city?a.city+' averaged '+mean+' across '+a.n+' years. A yearly average blends winter nights and summer afternoons into a single reading.'
     :'Your '+a.n+' readings average '+mean+'. Each recorded year counts equally, even when the file skips a year.'
   return [
-    {title:subject+' · '+(space?amount(a.total):shift),body:hook,anchors:{start:String(a.start),end:String(a.end),result:space?amount(a.total):shift}},
+    {title:space?format(a.total)+' confirmed worlds':subject+' · '+shift,body:hook,anchors:{start:String(a.start),end:String(a.end),result:space?amount(a.total):shift}},
     {title:year+' · '+value,body:twist,anchors:{year:String(year),value},context,distance},
-    {title:subject+' · '+mean+' average',body:takeaway,anchors:{count:String(a.n),average:mean}}
+    {title:space?format(a.mean)+' discoveries/year':subject+' · '+mean+' average',body:takeaway,anchors:{count:String(a.n),average:mean}}
   ]
 }
 
@@ -129,9 +129,9 @@ export function answer(a, points, request, modelIntent) {
   switch(route) {
     case 'cities': {
       const other = a.comparison
-      const conclusion = Math.max(a.slope,other.slope)<=0?'Neither fitted trend shows warming.':
-        a.slope===other.slope?'Both rates match.':(a.slope>other.slope?a.city:other.city)+' has the larger upward slope.'
-      return conclusion+' From '+a.start+' to '+a.end+', '+a.city+' averaged '+signed(a.slope)+'°C/year versus '+signed(other.slope)+'°C/year for '+other.city+' (saved ERA5 series). Short windows are sensitive to unusual years.'
+      const conclusion = Math.max(a.slope,other.slope)<=0?'Neither city shows a warming trend.':
+        a.slope===other.slope?'Both rates match.':(a.slope>other.slope?a.city:other.city)+' has the faster warming trend.'
+      return conclusion+' From '+a.start+' to '+a.end+', '+a.city+' averaged '+signed(a.slope)+'°C/year versus '+signed(other.slope)+'°C/year for '+other.city+' (saved data). Short windows are sensitive to unusual years.'
     }
     case 'year': return yearAnswer(a,selected[0])
     case 'compare': return 'The readings were '+format(selected[0].value)+a.unit+' in '+selected[0].year+' and '+format(selected[1].value)+a.unit+' in '+selected[1].year+'. The change was '+signed(selected[1].value-selected[0].value)+a.unit+'.'

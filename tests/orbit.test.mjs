@@ -62,13 +62,13 @@ test('every story has three evidence-backed, distinct cards for one active datas
 })
 test('Groq writes all beats, with protected numerical anchors and strict boundaries',()=>{
   const prose={
-    hook:'From {start} through {end}, astronomers confirmed {result} beyond our solar system.',
-    twist:'In {year}, astronomers confirmed {value}. Kepler allowed entire batches to be checked together.',
-    takeaway:'Across {count} years, astronomers found an average of {average} each year.'
+    hook:'These worlds were already there when you were born.',
+    twist:'Kepler scientists checked entire batches of candidates together.',
+    takeaway:'Busy discovery years can pull the average above quieter years.'
   }
   const cards=renderCards(facts,prose)
   assert.match(cards[1].body,/entire batches/)
-  for(const bad of ['Temperature in {start} through {end} was {result}.','{start} to {end}: {result} and 9999 more.','From {start} through {end}, the signed deviation was {result}.','Just a story without evidence.',prose.hook+' extra'.repeat(36)]){
+  for(const bad of ['The temperature climbed steadily throughout your lifetime.','{start} to {end}: {result} and 9999 more.','From {start} through {end}, the signed deviation was {result}.','Missing.',prose.hook+' extra'.repeat(36)]){
     assert.throws(()=>renderCards(facts,{...prose,hook:bad}))
   }
   assert.throws(()=>renderCards(facts,{...prose,extra:'unexpected'}))
