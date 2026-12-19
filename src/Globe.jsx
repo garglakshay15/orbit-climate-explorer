@@ -34,10 +34,10 @@ export default function Globe({location}) {
       globe = createGlobe(node, {
         devicePixelRatio: ratio, width: Math.round(node.clientWidth * ratio), height: Math.round(node.clientHeight * ratio),
         phi, theta, dark: 1, diffuse: 1.2, mapSamples: 14000,
-        mapBrightness: 5.5, scale: 1,
-        baseColor: [0.12,0.26,0.30],
+        mapBrightness: 7, scale: 1,
+        baseColor: [0.62,0.80,0.75],
         glowColor: [0.89,0.93,0.91],
-        markerColor: [1,0.45,0.12], markers: target.current?[{location:target.current,size:0.10}]:[],
+        markerColor: [1,0.36,0.07], markers: target.current?[{location:target.current,size:0.13}]:[],
         onRender(state) {
           const now = performance.now()
           const dt = Math.min(55, now - last)
@@ -53,7 +53,7 @@ export default function Globe({location}) {
           state.height = Math.round(node.clientHeight * ratio)
           state.phi = phi
           state.theta = theta
-          state.markers = city ? [{location:city, size:0.10}] : []
+          state.markers = city ? [{location:city, size:0.13}] : []
         }
       })
     } catch { setFailed(true); return }
