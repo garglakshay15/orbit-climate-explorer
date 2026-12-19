@@ -46,44 +46,59 @@ export function focusText(a, point = a.focus) {
 }
 
 const notes = {
-  2014:'Kepler scientists confirmed several candidates orbiting the same star together.',
-  2016:'Kepler scientists checked many candidates together, so a whole batch of confirmations arrived at once.',
-  2021:'ExoMiner helped scientists confirm a batch of planets from Kepler observations.'
+  2014:'Kepler used multiple candidates around the same star to validate planets together, explaining part of the jump.',
+  2016:'A Kepler announcement confirmed a large batch of candidates together. Discoveries can surge when scientists finish verifying earlier observations.',
+  2021:'ExoMiner helped validate a batch of candidates from Kepler observations, contributing to that year’s count.'
 }
 export const contextFor = (a,year) => a.kind==='space'?notes[year]||'':''
 export const outsideAnswer = 'That information is outside the current dataset. I can check years, peaks, averages and trends in this chart.'
 
+const amount=(a,v)=>format(v)+a.unit
+const change=(a,v)=>signed(v)+a.unit
+const direction=v=>v>0?'higher':v<0?'lower':'the same'
+const gapText=(a,gap)=>Math.abs(gap)<1e-9?'right on the trend line':amount(a,Math.abs(gap))+(gap>0?' above':' below')+' the trend line'
+
 export function storyEvidence(a) {
-  const space=a.kind==='space', global=a.kind==='global'
+  const space=a.kind==='space',global=a.kind==='global',city=a.kind==='city'
   const subject=space?'Exoplanets':global?'Earth':a.city||'Your CSV'
   const [year,gap]=a.spikes[0]
-  const amount=v=>format(v)+a.unit
-  const shift=signed(a.delta)+a.unit
-  const mean=amount(a.mean), value=amount(a.spikeValue)
+  const value=amount(a,a.spikeValue),mean=amount(a,a.mean),shift=change(a,a.delta)
   const distance=Math.abs(gap)<1e-9?'on the trend line':(gap>0?'above':'below')+' the trend line'
   const context=contextFor(a,year)
-  const hook=space
-    ? 'From '+a.start+' through '+a.end+', astronomers confirmed '+amount(a.total)+' beyond our solar system. The chart dates their discovery.'
-    : global?'From '+a.start+' to '+a.end+', Earth’s annual temperature changed by '+shift+'. That compares two whole years across land and ocean.'
-    : subject+' went from '+amount(a.first)+' in '+a.start+' to '+amount(a.last)+' in '+a.end+'. The change was '+shift+'.'
-  const twist=subject+' in '+year+': '+value+'. '+(context||'That’s '+distance+'. '+(gap===0?'Every point follows the same straight line.':'No other year sits farther from it.'))
-  const takeaway=space?'Across '+a.n+' years, astronomers confirmed an average of '+mean+' a year. The pace reflects when discoveries were confirmed, not when planets formed.'
-    : global?'Across '+a.n+' years, Earth averaged '+mean+' relative to NASA’s baseline. Each dot measures a year against that same reference.'
-    : a.city?a.city+' averaged '+mean+' across '+a.n+' years. A yearly average blends winter nights and summer afternoons into a single reading.'
-    :'Your '+a.n+' readings average '+mean+'. Each recorded year counts equally, even when the file skips a year.'
-  return [
-    {title:space?format(a.total)+' confirmed worlds':subject+' · '+shift,body:hook,anchors:{start:String(a.start),end:String(a.end),result:space?amount(a.total):shift}},
-    {title:year+' · '+value,body:twist,anchors:{year:String(year),value},context,distance},
-    {title:space?format(a.mean)+' discoveries/year':subject+' · '+mean+' average',body:takeaway,anchors:{count:String(a.n),average:mean}}
+  // Observed counts, annual means and changes are distinct quantities.
+  const pace=space?format(a.total?100*a.top[0][1]/a.total:0)+'%':null
+  const opening=[
+    space?'Across '+a.n+' recorded years ('+a.start+'–'+a.end+'), astronomers confirmed '+amount(a,a.total)+'.':
+      (global?'Earth’s annual temperature anomaly':city?a.city+'’s yearly average':'Your measurement')+' changed by '+shift+' between '+a.start+' and '+a.end+'.',
+    (space?'Astronomers confirmed ':global?'Earth recorded an anomaly of ':city?a.city+' recorded ':'The file recorded ')+value+' in '+year+'. '+(Math.abs(gap)<1e-9?'It sits on the trend line.':'That is '+amount(a,Math.abs(gap))+(gap>0?' above':' below')+' the trend line.'),
+    space?'Discoveries averaged '+mean+' per year.'+(a.total>0?' The busiest year accounted for '+pace+' of all confirmations.':''):
+      global?'Earth’s annual anomaly averaged '+mean+' relative to NASA’s 1951–1980 baseline.':
+      subject+' averaged '+mean+' across '+a.n+' recorded years; the overall trend was '+change(a,a.slope)+' per year.'
   ]
+  const hook=space?'Those are worlds outside our solar system added to the scientific map during that window, even though they already existed.':
+    global?'That compares the global average for entire years, so even a fraction of a degree represents a large-scale change.':
+    city?'That compares annual averages rather than individual hot or cold days, and the intervening years can vary.':
+    'That compares the first and last measurements; the readings between them may tell a different story.'
+  const twist=context|| (Math.abs(gap)<1e-9?'There is no unusually large departure to explain in this window.':
+    'That is the largest departure in this window. The measurements alone cannot identify the cause.')
+  const takeaway=space?(a.total>0?'That concentration shows why discoveries do not arrive at a regular pace: scientists may confirm many candidates together.':
+    'Zero confirmations in this window does not mean there were no planets to discover.'):
+    global?'Think of that baseline as a common reference point for comparing years, not Earth’s actual surface temperature.':
+    city?'That trend describes changing annual conditions, not how hot a particular afternoon will feel.':
+    'The trend describes the direction across the recorded readings; it does not predict the next measurement.'
+  const titles=[space?format(a.total)+' confirmed worlds':subject+' · '+shift,year+' · '+value,space?format(a.mean)+' discoveries/year':subject+' · '+mean+' average']
+  const explanations=[hook,twist,takeaway]
+  return opening.map((fact,i)=>({title:titles[i],fact,explanation:explanations[i],body:fact+' '+explanations[i],context:i===1?context:undefined,distance}))
 }
 
 export function lesson(a) {
   const beats=storyEvidence(a)
   const [year,value]=a.top[0]
+  const subject=a.kind==='space'?'Discovery counts':a.kind==='global'?'The global anomaly':a.kind==='city'?a.city+'’s annual temperature':'Your measurements'
+  const rate=amount(a,Math.abs(a.slope))
   return {hook:beats[0].body,twist:beats[1].body,takeaway:beats[2].body,titles:beats.map(b=>b.title),
-    trend:'From '+a.start+' to '+a.end+', the trend is '+signed(a.slope)+a.unit+' per year. The first and last readings differ by '+signed(a.delta)+a.unit+'.',
-    peak:year+' had the highest value at '+format(value)+a.unit+'. It is the peak for the selected years.'}
+    trend:subject+' '+(a.slope>0?'trended upward by '+rate+' per year':a.slope<0?'trended downward by '+rate+' per year':'showed a flat overall trend')+' from '+a.start+' to '+a.end+'. This describes the direction across all the readings, even when individual years move differently.',
+    peak:'The highest '+(a.kind==='space'?'discovery count':'reading')+' was '+amount(a,value)+' in '+year+'. '+(contextFor(a,year)||'That was the maximum in this time window; it is not a prediction of future readings.')}
 }
 
 export function starters(a) {
@@ -131,15 +146,19 @@ export function answer(a, points, request, modelIntent) {
       const other = a.comparison
       const conclusion = Math.max(a.slope,other.slope)<=0?'Neither city shows a warming trend.':
         a.slope===other.slope?'Both rates match.':(a.slope>other.slope?a.city:other.city)+' has the faster warming trend.'
-      return conclusion+' From '+a.start+' to '+a.end+', '+a.city+' averaged '+signed(a.slope)+'°C/year versus '+signed(other.slope)+'°C/year for '+other.city+' (saved data). Short windows are sensitive to unusual years.'
+      return conclusion+' Between '+a.start+' and '+a.end+', the annual trend was '+signed(a.slope)+'°C/year for '+a.city+' and '+signed(other.slope)+'°C/year for '+other.city+' using its saved data. A few unusual years can influence these short-window trends.'
     }
     case 'year': return yearAnswer(a,selected[0])
-    case 'compare': return 'The readings were '+format(selected[0].value)+a.unit+' in '+selected[0].year+' and '+format(selected[1].value)+a.unit+' in '+selected[1].year+'. The change was '+signed(selected[1].value-selected[0].value)+a.unit+'.'
+    case 'compare': {
+      const [first,last]=selected
+      const delta=last.value-first.value
+      return 'In '+first.year+', '+(a.kind==='space'?'astronomers confirmed ':'the reading was ')+amount(a,first.value)+', compared with '+amount(a,last.value)+' in '+last.year+'. The second reading '+(delta===0?'matches the earlier one':'is '+amount(a,Math.abs(delta))+' '+direction(delta))+'; the intervening years may tell a different story.'
+    }
     case 'summary': return copy.hook
-    case 'mean': return 'The mean is '+format(a.mean)+a.unit+' across '+a.n+' annual observations. Each observed year carries equal weight.'
+    case 'mean': return copy.takeaway
     case 'trend': return copy.trend
     case 'peak': return copy.peak
-    case 'minimum': return 'The lowest point is '+low.year+' at '+format(low.value)+a.unit+'. That compares all '+a.n+' readings in this range.'
+    case 'minimum': return 'The lowest reading was '+amount(a,low.value)+' in '+low.year+'. That is the minimum among the '+a.n+' years measured, rather than necessarily the lowest reading ever recorded.'
     case 'spike': return yearAnswer(a, points.find(p=>p.year===a.spikes[0][0]))
     default: return outsideAnswer
   }
@@ -147,8 +166,8 @@ export function answer(a, points, request, modelIntent) {
 function yearAnswer(a,p) {
   const note=contextFor(a,p.year)
   const gap=p.value-p.fit
-  const detail=Math.abs(gap)<1e-9?'It sits on the trend line.':'It sits '+format(Math.abs(gap))+a.unit+(gap>0?' above':' below')+' the trend line.'
-  return p.year+' recorded '+format(p.value)+a.unit+'. '+detail+' '+(note||'The chart alone cannot explain the cause.')
+  const detail='That is '+gapText(a,gap)+'.'
+  return (a.kind==='space'?'Astronomers confirmed ':a.kind==='global'?'Earth recorded an anomaly of ':a.city?a.city+' recorded ':'The file shows ')+amount(a,p.value)+' in '+p.year+'. '+detail+' '+(note?note.replace(/\. .*/,'').replace(/\.$/,'')+'.':'The chart shows the difference, but cannot tell us why it happened.')
 }
 
 export function askEvidence(a,points,question) {
