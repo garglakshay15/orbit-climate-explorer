@@ -148,8 +148,8 @@ function App(){
           {local&&<Globe location={locations[city]}/>}
         </div>
       </section>
-      <Chart key={kind+":"+(local?city:"")} facts={a} points={points} select={focus}/>
-      <Learn key={kind+":"+(local?city:"")} facts={a} points={points}/>
+      <Chart key={"chart:"+kind+":"+(local?city:"")} facts={a} points={points} select={focus}/>
+      <Learn key={"learn:"+kind+":"+(local?city:"")} facts={a} points={points}/>
       <footer>{space?'NASA Exoplanet Archive · Planetary Systems, one default record per planet, grouped by discovery year. The archive returns zero records for 1993.':local?<span>Grid centre {source.grid.join(', ')} · <a href="https://doi.org/10.24381/cds.adbb2d47">ECMWF ERA5 via Open-Meteo ↗</a></span>:global||file.sample?<a href="https://doi.org/10.1029/2023JD040179">NASA GISS annual J–D anomalies · Lenssen et al. (2024) ↗</a>:'Source · '+file.name}</footer>
     </main>
   </div>
