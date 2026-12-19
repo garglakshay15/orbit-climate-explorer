@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test tests/core.test.mjs",
+    "test": "node --test tests/core.test.mjs tests/orbit.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -16,7 +16,8 @@
     "papaparse": "^5.5.3",
     "lucide-react": "^0.539.0",
     "zod": "^3.25.76",
-    "@fontsource-variable/manrope": "^5.2.5"
+    "@fontsource-variable/manrope": "^5.2.5",
+    "cobe": "0.6.4"
   },
   "devDependencies": {
     "vite": "^7.1.2",

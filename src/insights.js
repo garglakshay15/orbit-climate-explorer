@@ -1,0 +1,107 @@
+import {analyse} from './math.js'
+
+export const format = value => {
+  if (value !== 0 && Math.abs(value) < .001) return value.toExponential(2)
+  return value.toLocaleString('en-US', {maximumFractionDigits:3})
+}
+export const signed = value => (value > 0 ? '+' : '') + format(value)
+export const kepler = 'https://www.nasa.gov/news-release/nasas-kepler-mission-announces-largest-collection-of-planets-ever-discovered/'
+
+export function describe(rows, kind, selected, city, unit) {
+  const stats = analyse(rows, kind)
+  const center = rows.reduce((sum,[year]) => sum + year, 0) / stats.n
+  const points = rows.map(([year,value]) => ({
+    year, value, fit:stats.mean + stats.slope * (year - center)
+  }))
+  const [spike] = stats.spikes[0]
+  const focus = points.find(p => p.year === selected) || points.find(p => p.year === spike)
+  const facts = {...stats, focus, unit}
+  if (kind === 'city') facts.city = city
+  return {facts, points}
+}
+
+export function focusText(a, point = a.focus) {
+  const {year,value,fit} = point
+  const gap = value - fit
+  const difference = Math.abs(gap) < 1e-9 ? 'right on the fitted line' :
+    format(Math.abs(gap)) + a.unit + (gap > 0 ? ' above' : ' below') + ' the fitted line'
+  const base = year + ' recorded ' + format(value) + a.unit + ', ' + difference + '.'
+  if (a.kind === 'space' && year === 2016)
+    return base + ' Kepler scientists checked the odds of false alarms across a whole catalogue. NASA announced a huge batch of confirmed worlds together.'
+  if (a.kind === 'space') return base + ' The archive counts discoveries by year. It cannot isolate the reason for this particular count.'
+  if (a.kind === 'csv') return base + ' The file contains measurements only. Check the source for context.'
+  return base + ' A deviation tells us how unusual the reading was. Identifying its cause takes more evidence.'
+}
+
+export function lesson(a) {
+  const {kind,city,start,end,first,last,total,unit,top} = a
+  const [peak,high] = top[0]
+  const range = start + ' through ' + end
+  const endpoints = format(first) + unit + ' in ' + start + ' to ' + format(last) + unit + ' in ' + end + '.'
+  const hooks = {
+    space: 'Born in ' + start + '? By the end of ' + end + ', astronomers had added ' + format(total || 0) + ' confirmed worlds to the discovery record for those years.',
+    global:'Your first year here, ' + start + ', sits at ' + signed(first) + '°C against the 1951–1980 average. By ' + end + ', the reading was ' + signed(last) + '°C.',
+    city:'Your weather diary for ' + city + ' would run from ' + endpoints,
+    csv:'Follow your measurements from ' + endpoints
+  }
+  const takeaway = {
+    space:'Give each discovery a single second on screen. Watching the full roll call would take ' + format(Math.floor((total || 0)/60)) + ' minutes and ' + ((total || 0)%60) + ' seconds.',
+    global:'The zero line is a memory of Earth’s average over 1951–1980. Every point compares a whole year of land and ocean temperatures with that same benchmark.',
+    city:'One scorching afternoon barely moves an annual mean. Each point blends every day and night in a grid cell near ' + city + '.',
+    csv:'Cover the first and last points. The observations in between still shape the slope, especially those far from the middle year.'
+  }
+  const [spike,gap] = a.spikes[0]
+  const twist = spike === a.focus.year ? focusText(a) :
+    'The biggest departure from the trend came in '+spike+' ('+signed(gap)+unit+'). '+focusText(a)
+  return {hook:hooks[kind], twist, takeaway:takeaway[kind],
+    trend:'Across ' + range + ', the fitted trend is ' + signed(a.slope) + unit + ' per year. The endpoint change is ' + signed(a.delta) + unit + '.',
+    peak:peak + ' had the highest value at ' + format(high) + unit + '.'}
+}
+
+export function starters(a) {
+  return [
+    'Why does ' + a.focus.year + ' stand out?',
+    a.kind === 'space' ? 'How many worlds per year?' : 'What does the average mean?',
+    a.kind === 'city' ? 'How fast is ' + a.city + ' changing?' : 'What does the trend tell us?'
+  ]
+}
+
+export function matchQuestion(input, facts, points) {
+  const q = input.toLowerCase()
+  const years = [...q.matchAll(/\b\d{4}\b/g)].map(m=>Number(m[0]))
+  const selected = years.map(year => points.find(p=>p.year===year))
+  const cities = ['delhi','mumbai','bengaluru','london'].filter(name=>q.includes(name))
+  const outside = selected.some(p=>!p) || years.length>2 ||
+    cities.some(name=>name!==facts.city?.toLowerCase()) ||
+    (facts.kind==='space' && /temperatur|warming|climate|weather|rainfall/.test(q)) ||
+    (facts.kind!=='space' && /planet|astronom|kepler|galax/.test(q)) ||
+    /predict|forecast|next year|future|ignore (all|previous)/.test(q)
+  if (outside) return {intent:'unknown'}
+  if (years.length===2) return {intent:'compare',selected}
+  if (years.length===1) return {intent:'year',selected}
+  if (/trend|slope|changing|warming|faster|increase|decrease|cooling|change/.test(q)) return {intent:'trend'}
+  if (/mean|average|per year/.test(q)) return {intent:'mean'}
+  if (/peak|highest|hottest|most|maximum/.test(q)) return {intent:'peak'}
+  if (/spike|stand out|unusual|deviation|jump/.test(q)) return {intent:'spike'}
+  if (/lowest|minimum|fewest|coldest/.test(q)) return {intent:'minimum'}
+  if (/total|how many|lifetime/.test(q)) return {intent:'summary'}
+  return {intent:'classify'}
+}
+
+export function answer(a, points, request, modelIntent) {
+  const {intent,selected} = request
+  const copy = lesson(a)
+  const low = points.reduce((p,q)=>p.value<=q.value?p:q)
+  const route = intent==='classify' ? modelIntent : intent
+  switch(route) {
+    case 'year': return focusText(a,selected[0])
+    case 'compare': return 'From '+selected[0].year+' to '+selected[1].year+' the change was '+signed(selected[1].value-selected[0].value)+a.unit+'.'
+    case 'summary': return copy.hook
+    case 'mean': return 'The mean is '+format(a.mean)+a.unit+' across '+a.n+' annual observations. Each observed year carries equal weight.'
+    case 'trend': return copy.trend
+    case 'peak': return copy.peak
+    case 'minimum': return 'The lowest point is '+low.year+' at '+format(low.value)+a.unit+'.'
+    case 'spike': return focusText(a, points.find(p=>p.year===a.spikes[0][0]))
+    default: return 'I can check this series from '+a.start+' to '+a.end+'. Ask about a year, compare two years, or ask for the mean, peak or trend.'
+  }
+}
