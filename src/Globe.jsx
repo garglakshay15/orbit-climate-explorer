@@ -31,7 +31,7 @@ export default function Globe({kind, location}) {
     try {
       if (!window.WebGLRenderingContext) throw Error()
       globe = createGlobe(node, {
-        devicePixelRatio: ratio, width: 320 * ratio, height: 320 * ratio,
+        devicePixelRatio: ratio, width: node.clientWidth * ratio, height: node.clientHeight * ratio,
         phi, theta, dark: space ? 1 : 0, diffuse: 1.35, mapSamples: 13500,
         mapBrightness: space ? 4.5 : 6, scale: 1,
         baseColor: space ? [0.38,0.32,0.98] : heat ? [1,0.63,0.42] : [0.35,0.62,1],
@@ -49,6 +49,8 @@ export default function Globe({kind, location}) {
               theta += (city[0] * rad - theta) * ease
             } else if (!reduce) phi += dt * 0.00018
           }
+          state.width = node.width
+          state.height = node.height
           state.phi = phi
           state.theta = theta
           state.markers = city ? [{location:city, size:0.11}] : []

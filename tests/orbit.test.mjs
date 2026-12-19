@@ -30,3 +30,9 @@ test('all available birth years produce finite summaries',()=>{
     })
   }
 })
+test('city comparison uses the same years',()=>{
+  const {facts:a,points:p}=describe(data.cities.Delhi.rows,'city',null,'Delhi','°C')
+  const result=answer(a,p,matchQuestion('Is Delhi warming faster than London?',a,p))
+  assert.match(result,/London/)
+  assert.match(result,/Delhi/)
+})

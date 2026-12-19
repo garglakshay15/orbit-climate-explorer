@@ -5,7 +5,7 @@ import {Orbit,Globe2,CloudSun,Upload,CalendarDays,ArrowUpRight,ScanLine} from 'l
 import Papa from 'papaparse'
 import data from './data.json'
 import {parseRows} from './math.js'
-import {describe,focusText,format,kepler,signed} from './insights.js'
+import {describe,focusText,format,confirmations,signed} from './insights.js'
 import Globe from './Globe.jsx'
 import Learn from './Learn.jsx'
 import '@fontsource-variable/manrope'
@@ -72,7 +72,7 @@ function Chart({facts:a,points,select}) {
         </ComposedChart>
       </ResponsiveContainer>
     </div>
-    <div className="focus" aria-live="polite"><ScanLine size={21}/><p>{focusText(a)} {space&&a.focus.year===2016&&<a href={kepler}>NASA announcement ↗</a>}</p></div>
+    <div className="focus" aria-live="polite"><ScanLine size={21}/><p>{focusText(a)} {space&&confirmations[a.focus.year]&&<a href={confirmations[a.focus.year].url}>NASA announcement ↗</a>}</p></div>
     <details><summary>Statistics and biggest deviations</summary><p>Mean {format(a.mean)}{a.unit} · Annual slope {signed(a.slope)}{a.unit} · Endpoint change {signed(a.delta)}{a.unit}</p>
     <p>Largest gaps from the fitted line · {a.spikes.map(([year,gap])=>year+' ('+signed(gap)+a.unit+')').join(', ')}</p></details>
   </section>
@@ -123,7 +123,7 @@ function App(){
             <span>{start} – {a.end}</span>
           </div>
           <h1>{space?<><em>{format(a.total)}</em> new worlds<br/>in your lifetime.</>:<><em>{signed(a.delta)}{unit}</em><br/>{global?'Global anomaly change':local?'Change in '+city:'Change in your series'}</>}</h1>
-          <p>{space?'Astronomers discovered this many confirmed planets beyond our solar system from '+start+' through '+a.end+', including your birth year.':global?'Compare two annual global temperatures against NASA’s 1951–1980 baseline. The dotted line shows the trend across every selected year.':local?'Annual mean air temperatures near '+city+' went from '+format(a.first)+'°C to '+format(a.last)+'°C. Each point averages every day of the year.':file.sample?'Explore NASA’s example or load your own annual measurements.':file.name+' · '+a.n+' observations. Missing years are skipped.'}</p>
+          <p>{space?'Every one of them lies beyond our solar system. Explore confirmed discoveries from '+start+' through '+a.end+', including your birth year.':global?'Compare two annual global temperatures against NASA’s 1951–1980 baseline. The dotted line shows the trend across every selected year.':local?'Annual mean air temperatures near '+city+' went from '+format(a.first)+'°C to '+format(a.last)+'°C. Each point averages every day of the year.':file.sample?'Explore NASA’s example or load your own annual measurements.':file.name+' · '+a.n+' observations. Missing years are skipped.'}</p>
           <div className="source">{source.url?<a href={source.url} target="_blank" rel="noreferrer">{label} <ArrowUpRight size={14}/></a>:<span>User-provided data</span>}
           {source.url&&<span>{fresh?'Live archive':'Snapshot'} · {fresh?live.date:data.accessed}</span>}</div>
         </div>

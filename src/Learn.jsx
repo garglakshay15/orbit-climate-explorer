@@ -1,6 +1,6 @@
 import React, {useState,useEffect} from 'react'
 import {ArrowUp, BookOpen, Brain, GraduationCap, Sparkles} from 'lucide-react'
-import {answer,format,lesson,matchQuestion,signed,starters,kepler} from './insights.js'
+import {answer,format,lesson,matchQuestion,signed,starters,kepler,confirmations} from './insights.js'
 import {quiz} from './math.js'
 
 const cache = new Map()
@@ -76,13 +76,14 @@ function Story({facts}) {
     return ()=>{clearTimeout(timer);controller.abort()}
   },[facts])
   const fallback = lesson(facts)
-  return <div className="cards">{['In Your Lifetime','The Plot Twist','Why It Matters'].map((label,i)=>
+  return <><div className="cards">{['In Your Lifetime','The Plot Twist','Why It Matters'].map((label,i)=>
     <article key={label}>
       <span className="cap">{label}</span>
       {cards&&<h3>{cards[i].title}</h3>}
       <p>{cards?.[i]?.body || [fallback.hook,fallback.twist,fallback.takeaway][i]}</p>
-      {i===1&&facts.kind==='space'&&facts.focus.year===2016&&<a href={kepler}>NASA · Kepler ↗</a>}
+      {i===1&&facts.kind==='space'&&confirmations[facts.spikes[0][0]]&&<a href={confirmations[facts.spikes[0][0]].url}>NASA · Kepler ↗</a>}
     </article>)}</div>
+    <small className="story-status">{cards?'Groq-assisted story':'Chart-based story'} · Numbers calculated in Orbit</small></>
 }
 
 function Concept({facts:a}) {
