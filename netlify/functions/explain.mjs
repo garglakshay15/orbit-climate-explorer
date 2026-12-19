@@ -62,7 +62,7 @@ function grounded(a,template,anchors,context,cities) {
   check(a,body,context,cities)
   return body
 }
-export function renderCards(a,result) {
+export function renderCards(a,result,allowPartial=false) {
   const beats=storyEvidence(a)
   // Previous clients may still hold the former question-only format.
   if(result?.lines) {
@@ -70,8 +70,10 @@ export function renderCards(a,result) {
     return beats.map(({title,body})=>({title,body}))
   }
   const parsed=storySchema.parse(result)
-  return beats.map(({title,anchors,context},i)=>{
-    const clause=clauses(a)[i]
+  const openings=clauses(a)
+  return beats.map(({title,context},i)=>{
+    try {
+    const clause=openings[i]
     const sentence=parsed[keys[i]].replace(/^\{fact\}[.?!]?\s*/i,'').trim()
     if(/[0-9{}°%]/.test(sentence)||sentence.length<12||/\b(I|my|me|you discovered|you confirmed|you found|because|caused|led to|proves|trillion)\b/i.test(sentence)) throw Error('Unsupported interpretation')
     if(!connections[a.kind][i].test(sentence))throw Error('Missing context')
@@ -80,6 +82,11 @@ export function renderCards(a,result) {
     if((title+' '+body).split(/\s+/).length>35|| (a.city&&!body.includes(a.city)) ||
        (context&&!/Kepler|ExoMiner/i.test(body))) throw Error('Invalid beat')
     return {title,body}
+    } catch(err) {
+      if(!allowPartial)throw err
+      console.info('Orbit rejected beat',i,err.message)
+      return {title,body:beats[i].body,local:true}
+    }
   })
 }
 function clauses(a) {
@@ -101,7 +108,7 @@ const connections={
   city:[/annual|year|summer|winter|night|day|season/i,/trend|line|expected|gap|pattern/i,/season|summer|winter|night|day|annual/i],
   csv:[/first|last|row|endpoint|start|end/i,/trend|line|gap|pattern|cause/i,/equal|weight|recorded|row/i]
 }
-const storyPrompt='Paraphrase each supplied context into an engaging student explanation. Preserve the scientific meaning of each context exactly. Never infer a cause, steady pace or unnamed location. Each beat opens with its supplied fact, inserted by the app. Return only the next sentence for each beat, 8 to 12 words, without any tokens, numbers, units or headings. Never repeat the fact. Address the reader as you, never I. Hook: give the change personal meaning. Twist: use the exact context supplied for this year, mentioning the named mission when supplied. Otherwise explain how this point stands apart without guessing a cause. Takeaway: help a student understand the average. Use the supplied science notes only. Avoid metaphors from other subjects.'
+const storyPrompt='Paraphrase each supplied context into an engaging student explanation. Preserve the scientific meaning of each context exactly. Never infer a cause, steady pace or unnamed location. The app will print the fact separately. Write only a paraphrase of the context without repeating any part of the fact. Keep the core nouns from the context. Return only the next sentence for each beat, 8 to 12 words, without any tokens, numbers, units or headings. Never repeat the fact. Address the reader as you, never I. Hook: give the change personal meaning. Twist: use the exact context supplied for this year, mentioning the named mission when supplied. Otherwise explain how this point stands apart without guessing a cause. Takeaway: help a student understand the average. Use the supplied science notes only. Avoid metaphors from other subjects.'
 const guidance={
   space:['Discovery dates mark when astronomers confirmed worlds that already existed.','Confirmations can arrive in batches.','A busy year can pull the average above quieter years.'],
   global:['This compares full years across land and ocean, not the weather on a particular day.','This is the largest gap from the trend, not necessarily the hottest year.','Each temperature anomaly measures difference from the same NASA reference period.'],
@@ -156,7 +163,7 @@ export default async function explain(req) {
         messages:[{role:'system',content:(ask?voice:voice.split('Copy every')[0])+' '+instruction+(attempt?' Keep close to each provided context. Use no figures or symbols. Do not add new claims.':'')},{role:'user',content:JSON.stringify(packet)}],
         response_format:responseFormat(ask)})
     })
-    if(!response.ok)return local()
+    if(!response.ok){console.info('Orbit provider status',response.status);return local()}
     const result=JSON.parse((await response.json()).choices[0].message.content)
     let output
     if(ask) {
@@ -168,12 +175,14 @@ export default async function explain(req) {
       output={mode:'groq',answer:reply}
     } else {
       storySchema.parse(result)
-      try {output={mode:'groq',cards:renderCards(facts,result)}} catch {continue}
+      const cards=renderCards(facts,result,true)
+      if(cards.every(c=>c.local))continue
+      output={mode:'groq',cards}
     }
     if(cache.size>=128)cache.delete(cache.keys().next().value)
     cache.set(key,output)
     return Response.json(output)
     }
     return local()
-  } catch {return local()}
+  } catch(err) {console.info('Orbit response rejected',err.name);return local()}
 }

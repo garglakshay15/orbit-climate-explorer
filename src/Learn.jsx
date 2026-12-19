@@ -85,7 +85,7 @@ function Story({facts}) {
       <p>{cards?.[i]?.body||[fallback.hook,fallback.twist,fallback.takeaway][i]}</p>
       {i===1&&facts.kind==='space'&&confirmations[facts.spikes[0][0]]&&<a href={confirmations[facts.spikes[0][0]].url}>NASA · Kepler ↗</a>}
     </article>)}</div>
-    <small className="story-status">{cards?'Groq-assisted story':'Chart-based story'} · Numbers calculated in Orbit</small></>
+    <small className="story-status">{cards?(cards.some(c=>c.local)?'Groq-assisted story with chart fallback':'Groq-assisted story'):'Chart-based story'} · Numbers calculated in Orbit</small></>
 }
 
 function Concept({facts:a}) {
