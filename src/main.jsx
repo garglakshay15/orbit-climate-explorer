@@ -1,12 +1,12 @@
-import React, {useEffect,useMemo,useState} from 'react'
+import React, {useEffect,useMemo,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Bar,CartesianGrid,Cell,ComposedChart,Line,ReferenceDot,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
-import {Orbit,ArrowUpRight} from 'lucide-react'
+import {Orbit,ArrowUpRight,UploadCloud,FileSpreadsheet} from 'lucide-react'
 import Papa from 'papaparse'
 import data from './data.json'
 import {parseRows} from './math.js'
 import {describe,focusText,format,confirmations,signed} from './insights.js'
-import Globe from './Globe.jsx'
+import Globe, {OrbitalLens} from './Globe.jsx'
 import Learn from './Learn.jsx'
 import './style.css'
 
@@ -21,6 +21,20 @@ function UploadData({load}) {
   const [unit,setUnit]=useState('units')
   const [error,setError]=useState('')
   const [file,setFile]=useState(null)
+  const [dragging,setDragging]=useState(false)
+  const picker=useRef(null)
+  function choose(files) {
+    setDragging(false)
+    if (!files?.length) return
+    const next=files[0]
+    if (files.length!==1||next.size>2000000||!next.name.toLowerCase().endsWith('.csv')) {
+      setFile(null)
+      setError('Choose one CSV file up to 2 MB.')
+      return
+    }
+    setFile(next)
+    setError('')
+  }
   async function submit(e) {
     e.preventDefault()
     try {
@@ -33,12 +47,50 @@ function UploadData({load}) {
   }
   return <form className="upload" onSubmit={submit}>
     <p>Use Year,Value with at least three unique years. Only numeric summaries, your chosen unit and questions go to the lesson service. <a download="NASA-annual.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent('Year,Value\n'+data.global.rows.join('\n'))}>Example CSV ↓</a></p>
-    <input aria-label="Annual CSV file" type="file" accept=".csv,text/csv" onChange={e=>setFile(e.target.files[0])}/>
-    <select aria-label="Measurement unit" value={unit} onChange={e=>setUnit(e.target.value)}>
+    <input ref={picker} className="file-input" aria-label="Annual CSV file" type="file" accept=".csv,text/csv" onChange={e=>{choose(e.target.files);e.target.value=''}} tabIndex={-1}/>
+    <button type="button" className={'dropzone'+(dragging?' is-dragging':'')} onClick={()=>picker.current?.click()}
+      onDragEnter={e=>{e.preventDefault();setDragging(true)}}
+      onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';setDragging(true)}}
+      onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setDragging(false)}}
+      onDrop={e=>{e.preventDefault();choose(e.dataTransfer.files)}}>
+      {file?<FileSpreadsheet size={21} strokeWidth={1.6}/>:<UploadCloud size={21} strokeWidth={1.6}/>}
+      <span><b>{file?file.name:'Drop a CSV here, or browse files'}</b><small>{file?'Ready to explore · '+(file.size/1024).toFixed(1)+' KB':'Year,Value · up to 2 MB'}</small></span>
+    </button>
+    <label className="upload-unit">Unit <select aria-label="Measurement unit" value={unit} onChange={e=>setUnit(e.target.value)}>
       {['units','°C','mm','%','km','ppm'].map(x=><option key={x}>{x}</option>)}
-    </select>
-    <button>Explore file</button>{error&&<p role="alert">{error}</p>}
+    </select></label>
+    <button className="explore-file" disabled={!file}>Explore file</button>{error&&<p className="upload-error" role="alert">{error}</p>}
   </form>
+}
+
+function WarmingStripes({facts:a,points,select}) {
+  const [hover,setHover]=useState(null)
+  const max=Math.max(...points.map(p=>Math.abs(p.value-a.mean)),1e-12)
+  const focused=points.find(p=>p.year===hover)
+  function color(value) {
+    const offset=(value-a.mean)/max
+    const neutral=[221,227,222], endpoint=offset<0?[66,101,132]:[184,77,36]
+    const t=Math.min(1,Math.abs(offset))
+    return 'rgb('+neutral.map((v,i)=>Math.round(v+(endpoint[i]-v)*t)).join(',')+')'
+  }
+  return <div className="warming-stripes">
+    <div className="stripe-caption">
+      <span className="figure">Warming stripes</span>
+      <span className="stripe-readout">{focused?focused.year+' · '+format(focused.value)+a.unit:'Cooler ↔ warmer vs. selected mean '+format(a.mean)+a.unit}</span>
+    </div>
+    <div className="stripe-bar" role="group" aria-label={'Annual values relative to the selected range mean '+format(a.mean)+a.unit} onMouseLeave={()=>setHover(null)}>
+      {points.map(p=><button key={p.year} type="button" className="stripe" style={{backgroundColor:color(p.value)}}
+        title={p.year+' · '+format(p.value)+a.unit} aria-label={p.year+': '+format(p.value)+a.unit}
+        aria-pressed={p.year===a.focus.year} tabIndex={p.year===a.focus.year?0:-1}
+        onMouseEnter={()=>setHover(p.year)} onFocus={()=>setHover(p.year)} onBlur={()=>setHover(null)}
+        onClick={()=>select(p.year)} onKeyDown={e=>{
+          if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return
+          e.preventDefault()
+          const next=points[points.findIndex(v=>v.year===p.year)+(e.key==='ArrowLeft'?-1:1)]
+          if(next){select(next.year);(e.key==='ArrowLeft'?e.currentTarget.previousElementSibling:e.currentTarget.nextElementSibling)?.focus()}
+        }}/>)}
+    </div>
+  </div>
 }
 
 function Chart({facts:a,points,select}) {
@@ -64,6 +116,7 @@ function Chart({facts:a,points,select}) {
       <div className="chips peaks" aria-label="Select a notable year">{highlights.map(p=><button key={p.year} aria-pressed={p.year===a.focus.year} onClick={()=>select(p.year)}>
         {p.year===peak?'Peak · ':p.year===a.spikes[0][0]?'Largest gap · ':''}{p.year} <b>{format(p.value)}{a.unit}</b>
       </button>)}</div>
+      {(a.kind==='global'||a.kind==='city')&&<WarmingStripes facts={a} points={points} select={select}/>}
       <div className="chart" aria-label={metric+' from '+a.start+' to '+a.end}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <ComposedChart data={points} onClick={click} margin={{top:10,right:18,left:0,bottom:4}}>
@@ -145,7 +198,7 @@ function App(){
             <p>{space?'Every one of them lies beyond our solar system. Explore confirmed discoveries from '+start+' through '+a.end+', including your birth year.':global?'Compare two annual global temperatures against NASA’s 1951–1980 baseline. The dotted line shows the trend across every selected year.':local?'Annual mean air temperatures near '+city+' went from '+format(a.first)+'°C to '+format(a.last)+'°C. Each point averages every day of the year.':file.sample?'Explore NASA’s example or load your own annual measurements.':file.name+' · '+a.n+' observations. Missing years are skipped.'}</p>
             <div className="source">{source.url?<a href={source.url} target="_blank" rel="noreferrer">{label} <ArrowUpRight size={13}/></a>:<span>User-provided data</span>}</div>
           </div>
-          {local&&<Globe location={locations[city]}/>}
+          {space?<OrbitalLens year={a.focus.year}/>:local||global?<Globe location={local?locations[city]:null}/>:null}
         </div>
       </section>
       <Chart key={"chart:"+kind+":"+(local?city:"")} facts={a} points={points} select={focus}/>

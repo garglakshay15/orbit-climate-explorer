@@ -3,6 +3,8 @@ import createGlobe from 'cobe'
 
 const rad = Math.PI / 180
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle))
+const earthView = [18, 0]
+const view = location => [1.5*Math.PI-location[1]*rad,location[0]*rad]
 
 export default function Globe({location}) {
   const canvas = useRef(null)
@@ -12,8 +14,9 @@ export default function Globe({location}) {
   useEffect(() => { target.current = location }, [location])
   useEffect(() => {
     const node = canvas.current
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-    let phi = 1.5 * Math.PI - target.current[1] * rad, theta = target.current[0] * rad, drag = null, resume = 0, last = 0
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    let [phi,theta] = view(target.current||earthView)
+    let drag = null, resume = 0, last = 0
     const start = e => {
       node.setPointerCapture(e.pointerId)
       drag = [e.clientX, e.clientY, phi, theta]
@@ -29,29 +32,28 @@ export default function Globe({location}) {
     try {
       if (!window.WebGLRenderingContext) throw Error()
       globe = createGlobe(node, {
-        devicePixelRatio: ratio, width: node.clientWidth * ratio, height: node.clientHeight * ratio,
-        phi, theta, dark: 0, diffuse: 1.35, mapSamples: 8000,
-        mapBrightness: 4, scale: 1,
-        baseColor: [0.58,0.65,0.61],
-        glowColor: [0.92,0.94,0.92],
-        markerColor: [0.07,0.42,0.41], markers: [],
+        devicePixelRatio: ratio, width: Math.round(node.clientWidth * ratio), height: Math.round(node.clientHeight * ratio),
+        phi, theta, dark: 1, diffuse: 1.2, mapSamples: 14000,
+        mapBrightness: 5.5, scale: 1,
+        baseColor: [0.12,0.26,0.30],
+        glowColor: [0.89,0.93,0.91],
+        markerColor: [1,0.45,0.12], markers: target.current?[{location:target.current,size:0.10}]:[],
         onRender(state) {
           const now = performance.now()
           const dt = Math.min(55, now - last)
           last = now
           const city = target.current
           if (!drag && now > resume) {
-            if (city) {
-              const ease = reduce ? 1 : 1 - Math.exp(-dt / 210)
-              phi += wrap(1.5 * Math.PI - city[1] * rad - phi) * ease
-              theta += (city[0] * rad - theta) * ease
-            }
+            const [goalPhi,goalTheta] = view(city||earthView)
+            const ease = motion.matches ? 1 : 1 - Math.exp(-dt / 210)
+            phi += wrap(goalPhi - phi) * ease
+            theta += (goalTheta - theta) * ease
           }
-          state.width = node.width
-          state.height = node.height
+          state.width = Math.round(node.clientWidth * ratio)
+          state.height = Math.round(node.clientHeight * ratio)
           state.phi = phi
           state.theta = theta
-          state.markers = city ? [{location:city, size:0.11}] : []
+          state.markers = city ? [{location:city, size:0.10}] : []
         }
       })
     } catch { setFailed(true); return }
@@ -65,7 +67,26 @@ export default function Globe({location}) {
       node.removeEventListener('lostpointercapture', end)
     }
   }, [])
-  return <div className="system" aria-hidden="true">
-    <div className="sphere"><canvas ref={canvas} hidden={failed}/></div>
+  return <div className="system globe-frame" role="img" aria-label={location?'Earth globe with selected city marker':'Earth globe'}>
+    <div className="sphere"><canvas ref={canvas} hidden={failed} aria-hidden="true"/></div>
+    {failed&&<div className="globe-unavailable">Earth<br/><small>WebGL unavailable</small></div>}
+  </div>
+}
+
+export function OrbitalLens({year}) {
+  return <div className="system orbital-lens">
+    <svg viewBox="0 0 170 170" role="img" aria-label="Orbital lens, illustrative planetary orbits, not to scale">
+      <circle cx="85" cy="85" r="84" fill="#102536"/>
+      <circle cx="85" cy="85" r="79" stroke="#628095" strokeWidth=".65" fill="none"/>
+      {[30,49,67].map(r=><circle key={r} cx="85" cy="85" r={r} stroke="#8299A6" strokeOpacity=".7" strokeWidth=".8" fill="none"/>)}
+      <circle key={year} className="lens-pulse" cx="85" cy="85" r="20" stroke="#E5C28E" strokeWidth="1.1" fill="none"/>
+      <circle cx="85" cy="85" r="7" fill="#EBD4A8"/>
+      <path d="M85 72V98M72 85H98" stroke="#EBD4A8" strokeWidth=".7" strokeLinecap="round"/>
+      <g className="lens-orbit lens-orbit-inner"><circle cx="111" cy="70" r="3.4" fill="#EBD4A8"/></g>
+      <g className="lens-orbit lens-orbit-middle"><circle cx="50.35" cy="119.65" r="4.5" fill="#94C5D0"/></g>
+      <g className="lens-orbit lens-orbit-outer"><circle cx="45.62" cy="30.80" r="3.6" fill="#D78F6E"/></g>
+      <text x="85" y="158" textAnchor="middle" fill="#C8D2D5" fontSize="7" fontFamily="JetBrains Mono, monospace" letterSpacing=".45">ORBITAL LENS</text>
+      <text x="85" y="164" textAnchor="middle" fill="#AABAC1" fontSize="5.8" fontFamily="JetBrains Mono, monospace">NOT TO SCALE</text>
+    </svg>
   </div>
 }
