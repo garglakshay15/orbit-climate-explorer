@@ -23,6 +23,14 @@ const storySchema=z.object({hook:line,twist:line,takeaway:line}).strict()
 const qaSchema=z.object({supported:z.boolean(),answer:z.string().max(550)}).strict()
 const keys=['hook','twist','takeaway']
 const cache=new Map()
+const models=['openai/gpt-oss-20b','openai/gpt-oss-120b','qwen/qwen3.8-27b']
+const cooldowns=new Map()
+function rememberLimit(model,response) {
+  const hint=response.headers.get('retry-after')
+  const seconds=hint===null?NaN:Number(hint)
+  const until=Number.isFinite(seconds)?Date.now()+Math.max(0,seconds)*1000:Date.parse(hint||'')
+  if(Number.isFinite(until)&&until>Date.now())cooldowns.set(model,until)
+}
 const local=()=>Response.json({mode:'local'})
 const banned=/signed deviation|fitted (?:value|line)|in absolute terms|delve|fascinating|underscores|testament|in conclusion|it is important to note|chalkboard|residual|regression|least squares|standard deviation|as an ai|https?:|[<>]/i
 const climate=/weather|temperature|celsius|°|warming|cooling|climate|earth|ocean|heat|rainfall|anomal|thermometer|monsoon|hotter|colder|warmer|cooler/i
@@ -120,7 +128,8 @@ export default async function explain(req) {
     const rows=z.array(z.object({year,value:number,fit:number}).strict()).max(3).parse(observations)
     if(rows.some(p=>p.year<facts.start||p.year>facts.end))return local()
     if(ask)z.string().trim().min(1).max(180).parse(question)
-    const key=JSON.stringify([facts,question,rows])
+    const {focus,comparison,...storyFacts}=facts
+    const key=JSON.stringify(ask?[facts,question,rows]:[storyFacts])
     if(cache.has(key))return Response.json(cache.get(key))
     const qa=ask?prepareAnswer(facts,rows,question):null
     if(ask&&!qa)return Response.json({mode:'local',answer:outsideAnswer})
@@ -129,26 +138,36 @@ export default async function explain(req) {
     const packet=ask?{question,kind:facts.kind,evidence:qa.evidence,anchors:qa.anchors}:
       {kind:facts.kind,city:facts.city,beats:Object.fromEntries(beats.map(({fact,explanation,context},i)=>[keys[i],{fact,scienceNote:explanation,verifiedContext:context||undefined}]))}
     const instruction=ask?'The supplied evidence already answers a recognized dataset question. State the answer first, then explain its meaning in 2–3 crisp, conversational teacher sentences. Preserve every placeholder (such as {a}) exactly, in its original order and attached to its original measurement or year; placeholders contain all numbers and units. No extra figures, headings, fragments, or causes. Return supported true and the answer.':storyPrompt
-    const deadline=AbortSignal.timeout(7400)
+    const deadline=Date.now()+7400
     let best=null
-    for(let attempt=0;attempt<(ask?1:2);attempt++){
+    for(let attempt=0;attempt<models.length;attempt++){
+    const model=models[attempt]
+    if((cooldowns.get(model)||0)>Date.now())continue
+    const remaining=deadline-Date.now()
+    if(remaining<150)break
+    const budget=Math.min(remaining,3300,Math.ceil(remaining/(models.length-attempt)*1.25))
     try {
     const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
-      method:'POST',signal:deadline,
+      method:'POST',signal:AbortSignal.timeout(budget),
       headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},
-      body:JSON.stringify({model:'openai/gpt-oss-20b',reasoning_effort:'low',max_completion_tokens:1400,
+      body:JSON.stringify({model,reasoning_effort:model==='qwen/qwen3.8-27b'?'none':'low',max_completion_tokens:1400,
         messages:[{role:'system',content:voice+' '+instruction+(attempt?' Keep close to the supplied science notes. Return shorter continuations; do not add figures.':'')},{role:'user',content:JSON.stringify(packet)}],
         response_format:responseFormat(ask)})
     })
-    if(!response.ok){console.info('Orbit provider status',response.status);break}
+    if(!response.ok){
+      console.info('Orbit provider status',model,response.status)
+      if(response.status===429)rememberLimit(model,response)
+      if(response.status===401)break
+      continue
+    }
     const result=JSON.parse((await response.json()).choices[0].message.content)
     let output
     if(ask) {
       const parsed=qaSchema.parse(result)
-      if(!parsed.supported)break
+      if(!parsed.supported)continue
       const reply=grounded(facts,parsed.answer,qa.anchors,/Kepler|ExoMiner/i.test(qa.text)?qa.text:'',qa.cities)
       const count=reply.split(/[.!?]+(?:\s+|$)/).filter(Boolean).length
-      if((/kepler/i.test(qa.text)&&!/kepler/i.test(reply))||count<2||count>3||JSON.stringify(reply.match(numbers))!==JSON.stringify(qa.text.match(numbers)))break
+      if((/kepler/i.test(qa.text)&&!/kepler/i.test(reply))||count<2||count>3||JSON.stringify(reply.match(numbers))!==JSON.stringify(qa.text.match(numbers)))continue
       output={mode:'groq',answer:reply}
     } else {
       storySchema.parse(result)
@@ -159,8 +178,9 @@ export default async function explain(req) {
     }
     if(cache.size>=128)cache.delete(cache.keys().next().value)
     cache.set(key,output)
+    console.info('Orbit Groq accepted',model,ask?'answer':'story')
     return Response.json(output)
-    } catch(err) { console.info('Orbit provider response rejected',err.message); break }
+    } catch(err) { console.info('Orbit provider response rejected',model,err.message); continue }
     }
     if(ask)return Response.json({mode:'local',answer:qa.text})
     if(best?.some(c=>!c.local))return Response.json({mode:'groq',cards:best})

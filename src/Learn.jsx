@@ -4,23 +4,63 @@ import {askEvidence,answer,format,lesson,matchQuestion,signed,starters,kepler,co
 import {quiz} from './math.js'
 
 const cache = new Map()
-async function consult(payload,signal) {
-  const body = JSON.stringify(payload)
-  if (cache.has(body)) return cache.get(body)
+const pendingStories = new Map()
+const storyPrefix = 'orbit:groq-story:v3:'
+const completeStory = result => result?.mode==='groq' && Array.isArray(result.cards) &&
+  result.cards.length===3 && result.cards.every(c=>c && !c.local && typeof c.title==='string' && typeof c.body==='string')
+function storyIdentity(payload) {
+  const {focus,comparison,...evidence}=payload
+  return {key:storyPrefix+JSON.stringify([payload.kind,payload.start,payload.city||null]),
+    fingerprint:JSON.stringify(evidence)}
+}
+function readStory({key,fingerprint}) {
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(key)||'null')
+    if(saved?.fingerprint===fingerprint && completeStory(saved.result))return saved.result
+  } catch {}
+}
+function saveStory({key,fingerprint},result) {
+  try { sessionStorage.setItem(key,JSON.stringify({fingerprint,result})) } catch {}
+}
+async function fetchExplanation(body,signal) {
   try {
     const response = await fetch('/api/explain',{
       method:'POST',headers:{'content-type':'application/json'},body,
-      signal:AbortSignal.any([signal,AbortSignal.timeout(8500)])
+      signal:signal?AbortSignal.any([signal,AbortSignal.timeout(8500)]):AbortSignal.timeout(8500)
     })
     if (!response.ok) return
     const result = await response.json()
-    if (result.mode==='local') return result
-    if (result.mode==='groq') {
-      if (cache.size>=80) cache.delete(cache.keys().next().value)
-      cache.set(body,result)
+    if (result.mode==='local'||result.mode==='groq')return result
+  } catch {}
+}
+async function consult(payload,signal) {
+  const body=JSON.stringify(payload)
+  if (payload.question===undefined) {
+    const identity=storyIdentity(payload)
+    const stored=readStory(identity)
+    if(stored)return stored
+    const requestKey=identity.key+':'+identity.fingerprint
+    if(cache.has(requestKey))return cache.get(requestKey)
+    // A story already in flight may finish and be reused after a tab change.
+    if(pendingStories.has(requestKey))return pendingStories.get(requestKey)
+    const task=fetchExplanation(body).then(result=>{
+      if(completeStory(result)){
+        if(cache.size>=80)cache.delete(cache.keys().next().value)
+        cache.set(requestKey,result)
+        saveStory(identity,result)
+      }
       return result
-    }
-  } catch { return }
+    }).finally(()=>pendingStories.delete(requestKey))
+    pendingStories.set(requestKey,task)
+    return task
+  }
+  if(cache.has(body))return cache.get(body)
+  const result=await fetchExplanation(body,signal)
+  if(result?.mode==='groq'){
+    if(cache.size>=80)cache.delete(cache.keys().next().value)
+    cache.set(body,result)
+  }
+  return result
 }
 
 function Ask({facts,points}) {
