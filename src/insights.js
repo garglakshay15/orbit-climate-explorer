@@ -49,25 +49,40 @@ export function lesson(a) {
   const {kind,city,start,end,first,last,total,unit,top} = a
   const [peak,high] = top[0]
   const range = start + ' through ' + end
-  const endpoints = format(first) + unit + ' in ' + start + ' to ' + format(last) + unit + ' in ' + end + '.'
-  const hooks = {
-    space: 'Born in ' + start + '? By the end of ' + end + ', astronomers had added ' + format(total || 0) + ' confirmed worlds to the discovery record for those years.',
-    global:'Your first year here, ' + start + ', sits at ' + signed(first) + '°C against the 1951–1980 average. By ' + end + ', the reading was ' + signed(last) + '°C.',
-    city:'Your weather diary for ' + city + ' would run from ' + endpoints,
-    csv:'Follow your measurements from ' + endpoints
-  }
-  const takeaway = {
-    space:'Give each discovery a single second on screen. Watching the full roll call would take ' + format(Math.floor((total || 0)/60)) + ' minutes and ' + ((total || 0)%60) + ' seconds.',
-    global:'The zero line is a memory of Earth’s average over 1951–1980. Every point compares a whole year of land and ocean temperatures with that same benchmark.',
-    city:'One scorching afternoon barely moves an annual mean. Each point blends every day and night in a grid cell near ' + city + '.',
-    csv:'Cover the first and last points. The observations in between still shape the slope, especially those far from the middle year.'
-  }
+  const endpoints = format(first) + unit + ' in ' + start + ' and ' + format(last) + unit + ' in ' + end
   const [spike,gap] = a.spikes[0]
-  const twist = Math.abs(gap)<1e-9 ? 'Every observation lands on the fitted line. There is no standout deviation in this range.' :
-    'The biggest surprise came in '+spike+'. The reading of '+format(a.spikeValue ?? a.focus.value)+unit+' sat '+format(Number(Math.abs(gap).toPrecision(4)))+unit+(gap>0?' above':' below')+' the trend. '+(kind==='space'&&confirmations[spike] ? confirmations[spike].text : 'The peak and the biggest surprise can land in different years. A surprise measures distance from the line.')
-  return {hook:hooks[kind], twist, takeaway:takeaway[kind],
-    trend:'Across ' + range + ', the fitted trend is ' + signed(a.slope) + unit + ' per year. The endpoint change is ' + signed(a.delta) + unit + '.',
-    peak:peak + ' had the highest value at ' + format(high) + unit + '.'}
+  const value = a.spikeValue
+  const fitted = value - gap
+  const shift = signed(a.delta) + unit
+  const slope = signed(a.slope) + unit + '/year'
+  const average = format(a.mean) + unit
+  const space = kind === 'space'
+  const subject = kind === 'city' ? city : kind === 'global' ? 'Earth' : kind === 'space' ? 'Exoplanets' : 'Your CSV'
+  const hook = space
+    ? 'From '+start+' through '+end+', astronomers confirmed '+format(total)+' worlds beyond our solar system. The archive recorded '+endpoints+'.'
+    : kind === 'global'
+      ? 'Earth’s annual anomaly was '+endpoints+'. That is a change of '+shift+' relative to the same 1951–1980 baseline.'
+      : subject+' recorded '+endpoints+'. The two endpoints differ by '+shift+'.'
+  const twist = subject+' · '+spike+' recorded '+format(value)+unit+' against a fitted value of '+format(fitted)+unit+'. '+
+    (Math.abs(gap)<1e-9?'All '+a.n+' observations follow the fitted line.':'Its signed deviation of '+signed(gap)+unit+' was the largest in absolute terms.')+
+    (space&&confirmations[spike]?' '+confirmations[spike].text:'')
+  const takeaway = space
+    ? 'Across '+a.n+' annual observations, discoveries averaged '+average+' per year. '+peak+' alone contributed '+format(total?100*high/total:0)+'% of the selected total. The fitted discovery trend is '+slope+'.'
+    : kind === 'global'
+      ? 'Earth averaged '+average+' relative to the 1951–1980 reference across '+a.n+' observed years. Its fitted anomaly trend was '+slope+'.'
+      : kind === 'city'
+        ? city+' averaged '+average+' across '+a.n+' annual readings. Its fitted temperature trend was '+slope+'. This describes a local annual series.'
+        : 'Your '+a.n+' observations average '+average+'. The calendar-year trend is '+slope+', using every available point.'
+  return {
+    hook, twist, takeaway,
+    titles:[
+      space?format(total)+' confirmed worlds':subject+' · '+shift,
+      spike+' · '+format(value)+unit,
+      space?format(a.mean)+' discoveries/year':subject+' · '+slope
+    ],
+    trend:'Across ' + range + ', the fitted trend is ' + signed(a.slope) + unit + ' per year. The endpoint change is ' + shift + '.',
+    peak:peak + ' had the highest value at ' + format(high) + unit + '.'
+  }
 }
 
 export function starters(a) {

@@ -130,7 +130,7 @@ function App(){
         {!csv&&<Globe key={kind} kind={kind} location={local?locations[city]:null}/>}
       </section>
       <Chart facts={a} points={points} select={focus}/>
-      <Learn facts={a} points={points}/>
+      <Learn key={kind+":"+(local?city:"")} facts={a} points={points}/>
       <footer>{space?'NASA Exoplanet Archive · Planetary Systems, one default record per planet, grouped by discovery year. The archive returns zero records for 1993.':local?<span>Grid centre {source.grid.join(', ')} · <a href="https://doi.org/10.24381/cds.adbb2d47">ECMWF ERA5 via Open-Meteo ↗</a></span>:global||file.sample?<a href="https://doi.org/10.1029/2023JD040179">NASA GISS annual J–D anomalies · Lenssen et al. (2024) ↗</a>:'Source · '+file.name}</footer>
     </main>
   </div>

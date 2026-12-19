@@ -67,20 +67,23 @@ function Quiz({facts}) {
 }
 
 function Story({facts}) {
-  const [cards,setCards] = useState(null)
+  const [response,setResponse] = useState(null)
+  const key = JSON.stringify(facts)
+  const cards = response?.key===key ? response.cards : null
   useEffect(()=>{
     const controller = new AbortController()
     const timer = setTimeout(()=>consult(facts,controller.signal).then(result=>{
-      if (!controller.signal.aborted && result?.cards?.length===3) setCards(result.cards)
+      if (!controller.signal.aborted && result?.cards?.length===3) setResponse({key,cards:result.cards})
     }),250)
     return ()=>{clearTimeout(timer);controller.abort()}
-  },[facts])
+  },[key])
   const fallback = lesson(facts)
-  return <><div className="cards">{['In Your Lifetime','The Plot Twist','Why It Matters'].map((label,i)=>
+  return <><div className="cards story-row" data-dataset={facts.kind} data-city={facts.city||undefined}>{['In Your Lifetime','The Plot Twist','Why It Matters'].map((label,i)=>
     <article key={label}>
       <span className="cap">{label}</span>
-      {cards&&<h3>{cards[i].title}</h3>}
-      <p>{cards?.[i]?.body || [fallback.hook,fallback.twist,fallback.takeaway][i]}</p>
+      <h3>{fallback.titles[i]}</h3>
+      {cards?.[i]?.question&&<p className="story-question">{cards[i].question}</p>}
+      <p>{[fallback.hook,fallback.twist,fallback.takeaway][i]}</p>
       {i===1&&facts.kind==='space'&&confirmations[facts.spikes[0][0]]&&<a href={confirmations[facts.spikes[0][0]].url}>NASA · Kepler ↗</a>}
     </article>)}</div>
     <small className="story-status">{cards?'Groq-assisted story':'Chart-based story'} · Numbers calculated in Orbit</small></>
@@ -89,7 +92,7 @@ function Story({facts}) {
 function Concept({facts:a}) {
   const [year,residual] = a.spikes[0]
   return <div className="cards">
-    <article><span className="cap">Ordinary least squares</span><h3>Each year gets a vote</h3>
+    <article><span className="cap">Ordinary least squares</span><h3>{a.n} annual observations</h3>
     <p>Let x be the year and y the observed value. The fitted line minimises the sum of squared vertical distances to the points.</p>
     <strong>m = Σ[(x − x̄)(y − ȳ)] / Σ(x − x̄)²</strong></article>
     <article><span className="cap">Slope</span><h3>{signed(a.slope)}{a.unit} / year</h3>
@@ -101,11 +104,15 @@ function Concept({facts:a}) {
 
 export default function Learn({facts,points}) {
   const [tab,choose] = useState(0)
-  const tabs = [[BookOpen,'Story mode'],[GraduationCap,'Class 11 concept'],[Brain,'Quick quiz']]
+  const tabs = [[BookOpen,'Story'],[GraduationCap,'Concept'],[Brain,'Quiz']]
   const key = JSON.stringify(facts)
   return <section className="learn">
-    <div className="modes">{tabs.map(([Icon,title],i)=><button key={title} aria-pressed={i===tab} onClick={()=>choose(i)}><Icon size={18}/>{title}</button>)}</div>
-    {tab===0?<Story key={key} facts={facts}/>:tab===1?<Concept facts={facts}/>:<Quiz facts={facts} key={key}/>}
-    <Ask key={key} facts={facts} points={points}/>
+    <div className="workspace">
+      <div className="modes" role="tablist" aria-label="Learning workspace">{tabs.map(([Icon,title],i)=><button key={title} id={"learn-tab-"+i} role="tab" aria-selected={i===tab} aria-controls="learn-panel" onClick={()=>choose(i)}><Icon size={18}/>{title}</button>)}</div>
+      <div id="learn-panel" role="tabpanel" aria-labelledby={"learn-tab-"+tab} key={key+":"+tab}>
+        {tab===0?<Story facts={facts}/>:tab===1?<Concept facts={facts}/>:<Quiz facts={facts}/>}
+      </div>
+      <Ask key={key} facts={facts} points={points}/>
+    </div>
   </section>
 }

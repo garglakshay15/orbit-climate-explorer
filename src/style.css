@@ -59,22 +59,24 @@ h2{font-size:clamp(21px,2vw,27px);font-weight:820;letter-spacing:-.04em;line-hei
 details,footer{font-size:13px;color:#50597a}
 summary{font-weight:740}
 details p{margin-top:8px}
-.modes{margin:26px 0 18px;border-bottom:1px solid #dbe0eb}
-.modes button{border-radius:0;border-bottom:3px solid transparent;padding:15px 18px}
-.modes button[aria-pressed=true]{border-color:var(--accent);background:transparent}
-.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-article,fieldset{padding:24px;overflow-wrap:anywhere}
+.learn{margin-top:14px}
+.workspace{background:white;border:1px solid #dfe3ee;border-radius:22px;padding:16px;min-width:0}
+.modes{margin:0 0 12px;border-bottom:1px solid #dbe0eb}
+.modes button{border-radius:0;border-bottom:3px solid transparent;padding:9px 18px}
+.modes button[aria-selected=true]{border-color:var(--accent);background:transparent}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+article,fieldset{padding:16px;overflow-wrap:anywhere;min-width:0;box-shadow:none}
 article:first-child{background:#171e42;color:white;border-color:#171e42}
 article:first-child p{color:#f3f4ff}
-.cap{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--accent);font-weight:820;margin-bottom:16px}
+.cap{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--accent);font-weight:820;margin-bottom:8px}
 article:first-child .cap{color:#c8c9ff}
-h3,legend{font-size:21px;font-weight:800;line-height:1.24;letter-spacing:-.035em;margin-bottom:12px}
+h3,legend{font-size:21px;font-weight:800;line-height:1.24;letter-spacing:-.035em;margin-bottom:8px}
 article a,article strong{display:inline-block;margin-top:14px;font-size:14px}
 fieldset{min-width:0}
 legend{float:left;width:100%}
 fieldset button{clear:both;margin:7px 0}
-.ask,.upload{margin-top:24px}
-.ask form{margin:20px 0 14px;background:#f7f8fc;border:1px solid #d5daea;border-radius:15px;padding:7px}
+.upload{margin-top:24px}.workspace .ask{margin-top:14px;border:0;border-top:1px solid #dfe3ee;border-radius:0;padding:14px 0 0;box-shadow:none}
+.ask form{margin:12px 0 9px;background:#f7f8fc;border:1px solid #d5daea;border-radius:15px;padding:7px}
 .ask form:focus-within{border-color:var(--accent)}
 .ask input{flex:1;min-width:0;padding:6px 10px;outline:none}
 .ask form button{background:var(--accent);padding:11px}
@@ -90,7 +92,7 @@ footer{padding:24px 0 50px;overflow-wrap:anywhere}
 header .wrap{flex-direction:column;padding:10px 0}
 nav{width:100%;justify-content:center}
 nav button{font-size:13px;padding:10px}
-.cards{grid-template-columns:1fr}
+.cards{grid-template-columns:1fr}.story-row{grid-template-columns:repeat(3,minmax(240px,1fr));overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}.story-row article{scroll-snap-align:start}
 .copy{width:68%}
 .system{width:43%;right:-3%}
 }
@@ -117,15 +119,15 @@ h1{font-size:clamp(28px,7.4vw,42px);width:68%;margin:18px 0 20px}
 .chips button{font-size:12px;padding:7px 9px;text-align:left}
 .chart{height:230px;font-size:10px;margin-left:-18px}
 .focus{padding:12px;font-size:14px}
-.modes{gap:0;justify-content:space-between;margin:16px 0}
+.modes{gap:0;justify-content:space-between;margin:0 0 10px}
 .modes button{font-size:12px;padding:12px 4px}
 .modes svg{display:none}
 .cards{gap:10px}
-article,fieldset{padding:18px}
+article,fieldset{padding:14px}
 .ask h2{font-size:18px}
 }
 
-.story-status{font-size:12px;color:#485471;display:block;margin-top:12px}
+.story-status{font-size:12px;color:#485471;display:block;margin-top:8px}.story-question{font-size:13px;font-weight:700;margin-bottom:6px}
 @media(min-width:1000px) and (max-height:820px){
   .hero{padding-block:26px;margin:16px 0}
   .copy h1{font-size:54px;margin:14px 0}
