@@ -23,10 +23,10 @@ const storySchema=z.object({hook:line,twist:line,takeaway:line}).strict()
 const qaSchema=z.object({supported:z.boolean(),answer:z.string().max(550)}).strict()
 const keys=['hook','twist','takeaway']
 const cache=new Map()
-const local=()=>Response.json({mode:'local'})
+const local=(reason='input')=>Response.json({mode:'local',...(process.env.CONTEXT==='deploy-preview'?{reason}:{})})
 const banned=/signed deviation|fitted (?:value|line)|in absolute terms|delve|fascinating|underscores|testament|in conclusion|it is important to note|chalkboard|residual|regression|least squares|standard deviation|as an ai|https?:|[<>]/i
 const climate=/weather|temperature|celsius|°|warming|cooling|climate|earth|ocean|heat|rainfall|anomal|thermometer|monsoon|hotter|colder|warmer|cooler/i
-const space=/planet|worlds?|astronom|kepler|exominer|galax|orbit|solar|telescope|stars?|cosmic|discover|spacecraft|transit/i
+const space=/planet|worlds?|astronom|kepler|exominer|galax|orbit|solar|telescope|stars?\b|cosmic|discover|spacecraft|transit/i
 const numbers=/[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:e[+-]?\d+)?/gi
 function check(a,body,context='',cities=[a.city]) {
   const t=body.toLowerCase().replace(/\s+/g,' ')
@@ -103,7 +103,7 @@ export default async function explain(req) {
     if(cache.has(key))return Response.json(cache.get(key))
     const qa=ask?prepareAnswer(facts,rows,question):null
     if(ask&&!qa)return Response.json({mode:'local',answer:outsideAnswer})
-    if(!process.env.GROQ_API_KEY)return local()
+    if(!process.env.GROQ_API_KEY)return local('key')
     const beats=storyEvidence(facts)
     const packet=ask?{question,kind:facts.kind,evidence:qa.evidence,anchors:qa.anchors}:
       {kind:facts.kind,city:facts.city,beats:Object.fromEntries(beats.map(({anchors,context,distance},i)=>[keys[i],{anchors,context,distance}]))}
@@ -115,7 +115,10 @@ export default async function explain(req) {
         messages:[{role:'system',content:voice+' '+instruction},{role:'user',content:JSON.stringify(packet)}],
         response_format:responseFormat(ask)})
     })
-    if(!response.ok)return local()
+    if(!response.ok){
+      const code=(await response.json().catch(()=>null))?.error?.code
+      return local('provider '+response.status+' '+(String(code).match(/^[a-z_]+$/)?.[0]||''))
+    }
     const result=JSON.parse((await response.json()).choices[0].message.content)
     let output
     if(ask) {
@@ -132,5 +135,5 @@ export default async function explain(req) {
     if(cache.size>=128)cache.delete(cache.keys().next().value)
     cache.set(key,output)
     return Response.json(output)
-  } catch {return local()}
+   } catch(err) {return local(err instanceof z.ZodError?'schema '+err.issues[0].path.join('.') : ['Outside evidence','Use evidence tokens only','Missing evidence','Invalid beat','Unknown token'].includes(err.message)?err.message:err.name)}
 }
