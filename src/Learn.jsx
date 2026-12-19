@@ -1,6 +1,6 @@
 import React, {useState,useEffect} from 'react'
 import {ArrowUp} from 'lucide-react'
-import {answer,format,lesson,matchQuestion,signed,starters,kepler,confirmations} from './insights.js'
+import {askEvidence,answer,format,lesson,matchQuestion,signed,starters,kepler,confirmations} from './insights.js'
 import {quiz} from './math.js'
 
 const cache = new Map()
@@ -14,6 +14,7 @@ async function consult(payload,signal) {
     })
     if (!response.ok) return
     const result = await response.json()
+    if (result.mode==='local'&&result.answer) return result
     if (result.mode==='groq') {
       if (cache.size>=80) cache.delete(cache.keys().next().value)
       cache.set(body,result)
@@ -32,13 +33,12 @@ function Ask({facts,points}) {
     const controller = new AbortController()
     const request = matchQuestion(question,facts,points)
     const local = answer(facts,points,request)
-    const classify = request.intent==='classify'
-    setBusy(classify)
-    setReply(classify?'':local)
-    consult({...facts,question},controller.signal).then(result=>{
+    setBusy(true)
+    setReply('')
+    consult({...facts,...askEvidence(facts,points,question)},controller.signal).then(result=>{
       if (controller.signal.aborted) return
       setBusy(false)
-      setReply(answer(facts,points,request,result?.intent))
+      setReply(result?.answer||local)
     })
     return ()=>controller.abort()
   },[question,facts,points])
@@ -51,7 +51,7 @@ function Ask({facts,points}) {
     </form>
     <div className="chips">{starters(facts).map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
     {question&&<div className="reply" aria-live="polite"><b>{question}</b><p>{busy?'Checking the chart…':reply}</p>
-    {facts.kind==='space'&&question.includes('2016')&&<a href={kepler}>NASA · Kepler announcement ↗</a>}</div>}
+    {facts.kind==='space'&&question.includes('2016')&&/Kepler/i.test(reply)&&<a href={kepler}>NASA · Kepler announcement ↗</a>}</div>}
   </section>
 }
 
@@ -82,8 +82,7 @@ function Story({facts}) {
     <article key={label}>
       <span className="cap">{label}</span>
       <h3>{fallback.titles[i]}</h3>
-      {cards?.[i]?.question&&<p className="story-question">{cards[i].question}</p>}
-      <p>{[fallback.hook,fallback.twist,fallback.takeaway][i]}</p>
+      <p>{cards?.[i]?.body||[fallback.hook,fallback.twist,fallback.takeaway][i]}</p>
       {i===1&&facts.kind==='space'&&confirmations[facts.spikes[0][0]]&&<a href={confirmations[facts.spikes[0][0]].url}>NASA · Kepler ↗</a>}
     </article>)}</div>
     <small className="story-status">{cards?'Groq-assisted story':'Chart-based story'} · Numbers calculated in Orbit</small></>
@@ -98,7 +97,7 @@ function Concept({facts:a}) {
     <article><span className="cap">Slope</span><h3>{signed(a.slope)}{a.unit} / year</h3>
     <p>{lesson(a).trend} The mean of all {a.n} observations is {format(a.mean)}{a.unit}.</p></article>
     <article><span className="cap">Residuals</span><h3>{Math.abs(residual)<1e-9?'The points line up':year+' stands out'}</h3>
-    <p>Subtract the fitted value from the observed value. The largest absolute gap occurs in {year}, with a signed residual of {signed(residual)}{a.unit}. A trend alone cannot establish cause.</p></article>
+    <p>Subtract the trend line’s prediction from the observed value. The largest absolute gap occurs in {year}, with a signed residual of {signed(residual)}{a.unit}. A trend alone cannot establish cause.</p></article>
   </div>
 }
 

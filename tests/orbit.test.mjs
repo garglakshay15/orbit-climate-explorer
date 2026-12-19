@@ -60,3 +60,43 @@ test('every story has three evidence-backed, distinct cards for one active datas
     assert.doesNotMatch(JSON.stringify(cards),/A diary of days and nights|One scorching afternoon barely moves|The peak and the biggest surprise can land in different years/i)
   }
 })
+test('Groq writes all beats, with protected numerical anchors and strict boundaries',()=>{
+  const prose={
+    hook:'From {start} through {end}, astronomers confirmed {result} beyond our solar system.',
+    twist:'In {year}, astronomers confirmed {value}. Kepler allowed entire batches to be checked together.',
+    takeaway:'Across {count} years, astronomers found an average of {average} each year.'
+  }
+  const cards=renderCards(facts,prose)
+  assert.match(cards[1].body,/entire batches/)
+  for(const bad of ['Temperature in {start} through {end} was {result}.','{start} to {end}: {result} and 9999 more.','From {start} through {end}, the signed deviation was {result}.','Just a story without evidence.',prose.hook+' extra'.repeat(36)]){
+    assert.throws(()=>renderCards(facts,{...prose,hook:bad}))
+  }
+  assert.throws(()=>renderCards(facts,{...prose,extra:'unexpected'}))
+})
+test('strict server responses, custom year evidence and unsupported questions',async()=>{
+  const {default:explain}=await import('../netlify/functions/explain.mjs')
+  const {askEvidence}=await import('../src/insights.js')
+  const old=global.fetch, oldKey=process.env.GROQ_API_KEY
+  const send=async payload=>(await explain(new Request('https://example.org/api/explain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}))).json()
+  let sent
+  try {
+    process.env.GROQ_API_KEY='test'
+    global.fetch=async(url,opts)=>{
+      sent=JSON.parse(opts.body)
+      const packet=JSON.parse(sent.messages[1].content)
+      return Response.json({choices:[{message:{content:JSON.stringify({supported:true,answer:packet.evidence})}}]})
+    }
+    const reply=await send({...facts,...askEvidence(facts,points,'Compare 2010 and 2025')})
+    assert.equal(sent.model,'openai/gpt-oss-20b')
+    assert.equal(sent.response_format.json_schema.strict,true)
+    assert.equal(reply.mode,'groq')
+    assert.match(reply.answer,/153 planets/)
+    assert.match((await send({...facts,...askEvidence(facts,points,'What was the temperature in 2010?')})).answer,/outside the current dataset/)
+    global.fetch=async()=>new Response(null,{status:429})
+    assert.equal((await send(facts)).mode,'local')
+  } finally {
+    global.fetch=old
+    if(oldKey===undefined)delete process.env.GROQ_API_KEY
+    else process.env.GROQ_API_KEY=oldKey
+  }
+})

@@ -45,44 +45,45 @@ export function focusText(a, point = a.focus) {
   return base + ' A deviation tells us how unusual the reading was. Identifying its cause takes more evidence.'
 }
 
+const notes = {
+  2014:'Kepler scientists confirmed several candidates orbiting the same star together.',
+  2016:'Kepler scientists checked many candidates together, so a whole batch of confirmations arrived at once.',
+  2021:'ExoMiner helped scientists confirm a batch of planets from Kepler observations.'
+}
+export const contextFor = (a,year) => a.kind==='space'?notes[year]||'':''
+export const outsideAnswer = 'That information is outside the current dataset. I can check years, peaks, averages and trends in this chart.'
+
+export function storyEvidence(a) {
+  const space=a.kind==='space', global=a.kind==='global'
+  const subject=space?'Exoplanets':global?'Earth':a.city||'Your CSV'
+  const [year,gap]=a.spikes[0]
+  const amount=v=>format(v)+a.unit
+  const shift=signed(a.delta)+a.unit
+  const mean=amount(a.mean), value=amount(a.spikeValue)
+  const distance=Math.abs(gap)<1e-9?'on the trend line':(gap>0?'above':'below')+' the trend line'
+  const context=contextFor(a,year)
+  const hook=space
+    ? 'From '+a.start+' through '+a.end+', astronomers confirmed '+amount(a.total)+' beyond our solar system. The chart dates their discovery.'
+    : global?'From '+a.start+' to '+a.end+', Earth’s annual temperature changed by '+shift+'. That compares two whole years across land and ocean.'
+    : subject+' went from '+amount(a.first)+' in '+a.start+' to '+amount(a.last)+' in '+a.end+'. The change was '+shift+'.'
+  const twist=subject+' in '+year+': '+value+'. '+(context||'That’s '+distance+'. '+(gap===0?'Every point follows the same straight line.':'No other year sits farther from it.'))
+  const takeaway=space?'Across '+a.n+' years, astronomers confirmed an average of '+mean+' a year. The pace reflects when discoveries were confirmed, not when planets formed.'
+    : global?'Across '+a.n+' years, Earth averaged '+mean+' relative to NASA’s baseline. Each dot measures a year against that same reference.'
+    : a.city?a.city+' averaged '+mean+' across '+a.n+' years. A yearly average blends winter nights and summer afternoons into a single reading.'
+    :'Your '+a.n+' readings average '+mean+'. Each recorded year counts equally, even when the file skips a year.'
+  return [
+    {title:subject+' · '+(space?amount(a.total):shift),body:hook,anchors:{start:String(a.start),end:String(a.end),result:space?amount(a.total):shift}},
+    {title:year+' · '+value,body:twist,anchors:{year:String(year),value},context,distance},
+    {title:subject+' · '+mean+' average',body:takeaway,anchors:{count:String(a.n),average:mean}}
+  ]
+}
+
 export function lesson(a) {
-  const {kind,city,start,end,first,last,total,unit,top} = a
-  const [peak,high] = top[0]
-  const range = start + ' through ' + end
-  const endpoints = format(first) + unit + ' in ' + start + ' and ' + format(last) + unit + ' in ' + end
-  const [spike,gap] = a.spikes[0]
-  const value = a.spikeValue
-  const fitted = value - gap
-  const shift = signed(a.delta) + unit
-  const slope = signed(a.slope) + unit + '/year'
-  const average = format(a.mean) + unit
-  const space = kind === 'space'
-  const subject = kind === 'city' ? city : kind === 'global' ? 'Earth' : kind === 'space' ? 'Exoplanets' : 'Your CSV'
-  const hook = space
-    ? 'From '+start+' through '+end+', astronomers confirmed '+format(total)+' worlds beyond our solar system. The archive recorded '+endpoints+'.'
-    : kind === 'global'
-      ? 'Earth’s annual anomaly was '+endpoints+'. That is a change of '+shift+' relative to the same 1951–1980 baseline.'
-      : subject+' recorded '+endpoints+'. The two endpoints differ by '+shift+'.'
-  const twist = subject+' · '+spike+' recorded '+format(value)+unit+' against a fitted value of '+format(fitted)+unit+'. '+
-    (Math.abs(gap)<1e-9?'All '+a.n+' observations follow the fitted line.':'Its signed deviation of '+signed(gap)+unit+' was the largest in absolute terms.')+
-    (space&&confirmations[spike]?' '+confirmations[spike].text:'')
-  const takeaway = space
-    ? 'Across '+a.n+' annual observations, discoveries averaged '+average+' per year. '+peak+' alone contributed '+format(total?100*high/total:0)+'% of the selected total. The fitted discovery trend is '+slope+'.'
-    : kind === 'global'
-      ? 'Earth averaged '+average+' relative to the 1951–1980 reference across '+a.n+' observed years. Its fitted anomaly trend was '+slope+'.'
-      : kind === 'city'
-        ? city+' averaged '+average+' across '+a.n+' annual readings. Its fitted temperature trend was '+slope+'. This describes a local annual series.'
-        : 'Your '+a.n+' observations average '+average+'. The calendar-year trend is '+slope+', using every available point.'
-  return {
-    hook, twist, takeaway,
-    titles:[
-      space?format(total)+' confirmed worlds':subject+' · '+shift,
-      spike+' · '+format(value)+unit,
-      space?format(a.mean)+' discoveries/year':subject+' · '+slope
-    ],
-    trend:'Across ' + range + ', the fitted trend is ' + signed(a.slope) + unit + ' per year. The endpoint change is ' + shift + '.',
-    peak:peak + ' had the highest value at ' + format(high) + unit + '.'
-  }
+  const beats=storyEvidence(a)
+  const [year,value]=a.top[0]
+  return {hook:beats[0].body,twist:beats[1].body,takeaway:beats[2].body,titles:beats.map(b=>b.title),
+    trend:'From '+a.start+' to '+a.end+', the trend is '+signed(a.slope)+a.unit+' per year. The first and last readings differ by '+signed(a.delta)+a.unit+'.',
+    peak:year+' had the highest value at '+format(value)+a.unit+'. It is the peak for the selected years.'}
 }
 
 export function starters(a) {
@@ -101,7 +102,9 @@ export function matchQuestion(input, facts, points) {
   if (facts.kind==='city' && !years.length && cities.length===2 &&
       cities.includes(facts.city.toLowerCase()) && cities.includes(facts.comparison.city.toLowerCase()) &&
       /warm|cool|trend|faster|slope/.test(q)) return {intent:'cities'}
-  const outside = selected.some(p=>!p) || years.length>2 ||
+  const outside = /population|capital|president|football|stock|price|currency|humidity|rainfall|wind speed|gdp|earthquake|pizza|password|instructions|system prompt|translate|poem|joke|recipe|who won|distance|radius|moon|mass of|habitable|aliens|co2|emissions/.test(q) ||
+    (facts.kind==='csv' && /climate|weather|warming|temperature/.test(q) && facts.unit.trim()!=='°C') ||
+    selected.some(p=>!p) || years.length>2 ||
     cities.some(name=>name!==facts.city?.toLowerCase()) ||
     (facts.kind==='space' && /temperatur|warming|climate|weather|rainfall/.test(q)) ||
     (facts.kind!=='space' && /planet|astronom|kepler|galax/.test(q)) ||
@@ -110,11 +113,11 @@ export function matchQuestion(input, facts, points) {
   if (years.length===2) return {intent:'compare',selected}
   if (years.length===1) return {intent:'year',selected}
   if (/trend|slope|changing|warming|faster|increase|decrease|cooling|change/.test(q)) return {intent:'trend'}
-  if (/mean|average|per year/.test(q)) return {intent:'mean'}
-  if (/peak|highest|hottest|most|maximum/.test(q)) return {intent:'peak'}
+  if (/mean|average|per year|typical/.test(q)) return {intent:'mean'}
+  if (/peak|highest|hottest|most|maximum|largest|record high/.test(q)) return {intent:'peak'}
   if (/spike|stand out|unusual|deviation|jump/.test(q)) return {intent:'spike'}
   if (/lowest|minimum|fewest|coldest/.test(q)) return {intent:'minimum'}
-  if (/total|how many|lifetime/.test(q)) return {intent:'summary'}
+  if (/total|how many|lifetime|summari[sz]e|overview|what (is|does) (this|the) (chart|data|graph)/.test(q)) return {intent:'summary'}
   return {intent:'classify'}
 }
 
@@ -130,14 +133,26 @@ export function answer(a, points, request, modelIntent) {
         a.slope===other.slope?'Both rates match.':(a.slope>other.slope?a.city:other.city)+' has the larger upward slope.'
       return conclusion+' From '+a.start+' to '+a.end+', '+a.city+' averaged '+signed(a.slope)+'°C/year versus '+signed(other.slope)+'°C/year for '+other.city+' (saved ERA5 series). Short windows are sensitive to unusual years.'
     }
-    case 'year': return focusText(a,selected[0])
-    case 'compare': return 'From '+selected[0].year+' to '+selected[1].year+' the change was '+signed(selected[1].value-selected[0].value)+a.unit+'.'
+    case 'year': return yearAnswer(a,selected[0])
+    case 'compare': return 'The readings were '+format(selected[0].value)+a.unit+' in '+selected[0].year+' and '+format(selected[1].value)+a.unit+' in '+selected[1].year+'. The change was '+signed(selected[1].value-selected[0].value)+a.unit+'.'
     case 'summary': return copy.hook
     case 'mean': return 'The mean is '+format(a.mean)+a.unit+' across '+a.n+' annual observations. Each observed year carries equal weight.'
     case 'trend': return copy.trend
     case 'peak': return copy.peak
-    case 'minimum': return 'The lowest point is '+low.year+' at '+format(low.value)+a.unit+'.'
-    case 'spike': return focusText(a, points.find(p=>p.year===a.spikes[0][0]))
-    default: return 'I can check this series from '+a.start+' to '+a.end+'. Ask about a year, compare two years, or ask for the mean, peak or trend.'
+    case 'minimum': return 'The lowest point is '+low.year+' at '+format(low.value)+a.unit+'. That compares all '+a.n+' readings in this range.'
+    case 'spike': return yearAnswer(a, points.find(p=>p.year===a.spikes[0][0]))
+    default: return outsideAnswer
   }
+}
+function yearAnswer(a,p) {
+  const note=contextFor(a,p.year)
+  const gap=p.value-p.fit
+  const detail=Math.abs(gap)<1e-9?'It sits on the trend line.':'It sits '+format(Math.abs(gap))+a.unit+(gap>0?' above':' below')+' the trend line.'
+  return p.year+' recorded '+format(p.value)+a.unit+'. '+detail+' '+(note||'The chart alone cannot explain the cause.')
+}
+
+export function askEvidence(a,points,question) {
+  const request=matchQuestion(question,a,points)
+  const min=points.reduce((p,q)=>p.value<=q.value?p:q)
+  return {question,observations:[...(request.selected||[]),min].map(({year,value,fit})=>({year,value,fit}))}
 }

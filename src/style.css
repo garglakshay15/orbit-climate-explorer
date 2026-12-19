@@ -182,3 +182,10 @@ footer {border-top:1px solid var(--divider);margin-top:20px;padding:12px 0 100px
 @media (prefers-reduced-motion:reduce) {
   * {scroll-behavior:auto!important;animation:none!important;transition:none!important}
 }
+
+.controls label select {border:1.5px solid #52615A;border-radius:999px;padding:7px 12px;font:700 14px "Manrope",Arial,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.controls label select:hover {border-color:var(--ink)}
+@media (prefers-reduced-motion:no-preference) {
+  .csv-series .recharts-line-curve {animation:csv-reveal 650ms ease-out}
+}
+@keyframes csv-reveal {from {clip-path:inset(-8px 100% -8px -8px)} to {clip-path:inset(-8px)}}

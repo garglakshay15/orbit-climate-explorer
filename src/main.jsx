@@ -126,7 +126,7 @@ function Chart({facts:a,points,select}) {
             <Tooltip formatter={v=>format(v)+a.unit} contentStyle={{borderRadius:6,border:'1px solid #DDE3DE',background:'#FFFFFF'}} cursor={{fill:'#DDE3DE',opacity:.45}} isAnimationActive={false}/>
             {space?<Bar dataKey="value" name="Discoveries" maxBarSize={46} radius={[2,2,0,0]} isAnimationActive={animate} animationBegin={0} animationDuration={650} animationEasing="ease-out" onAnimationEnd={finish}>
               {points.map(p=><Cell key={p.year} fill={a.focus.year===p.year?'var(--accent)':'#A5B1AB'}/>)}
-            </Bar>:<Line type="linear" dataKey="value" name="Observed" stroke="#52615A" strokeWidth={2} dot={points.length<35?{r:2,fill:'#52615A',stroke:'none'}:false} activeDot={{r:5,fill:'var(--accent)',stroke:'#FFFFFF'}} isAnimationActive={animate} animationBegin={0} animationDuration={650} animationEasing="ease-out" onAnimationEnd={finish}/>}
+            </Bar>:<Line type="linear" dataKey="value" name="Observed" className={a.kind==='csv'?'csv-series':undefined} stroke="#52615A" strokeWidth={2} dot={points.length<35?{r:2,fill:'#52615A',stroke:'none'}:false} activeDot={{r:5,fill:'var(--accent)',stroke:'#FFFFFF'}} isAnimationActive={animate&&a.kind!=='csv'} animationBegin={0} animationDuration={650} animationEasing="ease-out" onAnimationEnd={finish}/>}
             <Line dataKey="fit" name="Fitted" stroke="#17211E" strokeDasharray="5 5" strokeWidth={1.5} dot={false} isAnimationActive={false}/>
             {!space&&<ReferenceDot x={a.focus.year} y={a.focus.value} r={5} fill="var(--accent)" stroke="white" strokeWidth={2}/>}
           </ComposedChart>
