@@ -1,17 +1,17 @@
-import React, {useEffect,useMemo,useState} from 'react'
+import React,{useState,useMemo,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Area,Bar,CartesianGrid,Cell,ComposedChart,Line,ReferenceDot,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
-import {Orbit,Globe2,CloudSun,Upload,CalendarDays,ArrowUpRight,ScanLine} from 'lucide-react'
+import {Bar,CartesianGrid,Cell,ComposedChart,Line,ReferenceDot,ReferenceLine,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
 import Papa from 'papaparse'
 import data from './data.json'
-import {parseRows} from './math.js'
-import {describe,focusText,format,confirmations,signed} from './insights.js'
+import {analyse,closestStart} from './math.js'
+import {metadata,packet,datasets,units,format,quantity,signed,observation} from './insights.js'
+import {activeRequest} from './request.js'
 import Globe from './Globe.jsx'
 import Learn from './Learn.jsx'
-import '@fontsource-variable/manrope'
+import '@fontsource-variable/manrope/latin.css'
+import '@fontsource-variable/source-serif-4/latin.css'
 import './style.css'
 
-const tabs = [['space','Exoplanets',Orbit],['global','Global temperature',Globe2],['city','City weather',CloudSun],['csv','Upload CSV',Upload]]
 const locations = Object.fromEntries(Object.entries(data.cities).map(([name,entry])=>{
   const params = new URL(entry.url).searchParams
   return [name,[Number(params.get('latitude')),Number(params.get('longitude'))]]
@@ -28,110 +28,176 @@ function UploadData({load}) {
       if (!file||file.size>2000000||!file.name.toLowerCase().endsWith('.csv')) throw Error('Choose a CSV file up to 2 MB.')
       const result=Papa.parse(await file.text(),{delimiter:',',skipEmptyLines:'greedy'})
       if(result.errors.length) throw Error('Check quotation marks and commas.')
-      load({name:file.name,unit,rows:parseRows(result.data)})
+      if(!units.includes(unit))throw Error('Select a unit.')
+      load({name:file.name,unit,rows:parseRows(result.data),date:new Date().toISOString().slice(0,10),id:crypto.randomUUID()})
       setError('')
     } catch(err) { setError(err.message) }
   }
   return <form className="upload" onSubmit={submit}>
-    <p>Use Year,Value with at least three unique years. Only numeric summaries, your chosen unit and questions go to the lesson service. <a download="NASA-annual.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent('Year,Value\n'+data.global.rows.join('\n'))}>Example CSV ↓</a></p>
+    <p>Use Year,Value with at least three unique years. Your file stays in the browser. Orbit sends summaries, units and conceptual questions to the lesson service. <a download="NASA-annual.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent('Year,Value\n'+data.global.rows.join('\n'))}>Example CSV ↓</a></p>
     <input aria-label="Annual CSV file" type="file" accept=".csv,text/csv" onChange={e=>setFile(e.target.files[0])}/>
     <select aria-label="Measurement unit" value={unit} onChange={e=>setUnit(e.target.value)}>
-      {['units','°C','mm','%','km','ppm'].map(x=><option key={x}>{x}</option>)}
+      {units.map(x=><option key={x}>{x}</option>)}
     </select>
     <button>Explore file</button>{error&&<p role="alert">{error}</p>}
   </form>
 }
 
-function Chart({facts:a,points,select}) {
+
+function Discovery({a,meta,city}){
   const space=a.kind==='space'
-  const metric=space?'Confirmed discoveries':a.kind==='global'?'Global anomaly (°C)':a.kind==='city'?'Annual mean (°C)':'Value ('+a.unit.trim()+')'
-  const [peak]=a.top[0]
-  const highlights=[...new Set([a.spikes[0][0],...a.top.map(r=>r[0])])].map(y=>points.find(p=>p.year===y))
-  const click=state=>{
-    const point=points.find(p=>p.year===Number(state?.activeLabel))
-    if(point) select(point.year)
+  const headline={space:'confirmed worlds discovered',global:'change in global temperature anomaly',
+    city:'change in annual mean air temperature near '+city,csv:'change between recorded endpoints'}
+  const caption={
+    space:'In '+a.peakYear+', astronomers recorded '+format(a.peak)+' discoveries'+(a.share===null?'.':', '+a.share.toFixed(1)+'% of the selected total.'),
+    global:'Annual land and ocean anomalies measured against NASA’s 1951–1980 global average.',
+    city:'Annual averages of ERA5 daily air temperature estimates, two metres above ground.',
+    csv:'Across '+a.n+' observations, values range from '+quantity(a.min,meta.unit)+' to '+quantity(a.peak,meta.unit)+'.'
   }
-  return <section className="panel">
-    <div className="lineup"><h2>{metric}</h2><span className="legend"><i/>Linear trend</span></div>
-    <div className="chips peaks">{highlights.map(p=><button key={p.year} aria-pressed={p.year===a.focus.year} onClick={()=>select(p.year)}>
-      {p.year===peak?'Peak · ':p.year===a.spikes[0][0]?'Largest gap · ':''}{p.year} <b>{format(p.value)}{a.unit}</b>
-    </button>)}</div>
-    <div className="chart" aria-label={metric+' from '+a.start+' to '+a.end}>
-      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-        <ComposedChart data={points} onClick={click} margin={{top:12,right:18,left:0,bottom:0}}>
-          <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity=".21"/><stop offset="100%" stopColor="var(--accent)" stopOpacity="0"/></linearGradient></defs>
-          <CartesianGrid vertical={false} stroke="#e5e8f2" strokeDasharray="3 4"/>
-          <XAxis dataKey="year" type={space?'category':'number'} domain={['dataMin','dataMax']} allowDecimals={false} axisLine={false} tickLine={false} minTickGap={17} tickMargin={9} interval="preserveStartEnd"/>
-          <YAxis width={56} domain={space?[0,'auto']:['auto','auto']} tickFormatter={format} axisLine={false} tickLine={false}/>
-          <Tooltip formatter={v=>format(v)+a.unit} contentStyle={{borderRadius:12}} cursor={{fill:'#e9eaff',opacity:.5}}/>
-          {space?<Bar dataKey="value" name="Discoveries" maxBarSize={46} radius={[6,6,0,0]} isAnimationActive={false}>
-            {points.map(p=><Cell key={p.year} fill={a.focus.year===p.year?'#4935e8':'#aba9fa'}/>)}
-          </Bar>:<Area dataKey="value" name="Observed" fill="url(#fade)" stroke="var(--accent)" strokeWidth={2.7} dot={points.length<35} isAnimationActive={false}/>}
-          <Line dataKey="fit" name="Fitted" stroke="#192646" strokeDasharray="5 5" strokeWidth={2} dot={false} isAnimationActive={false}/>
-          {!space&&<ReferenceDot x={a.focus.year} y={a.focus.value} r={7} fill="var(--accent)" stroke="white" strokeWidth={2}/>}
-        </ComposedChart>
-      </ResponsiveContainer>
+  return <section className="discovery">
+    <div>
+      <h1><strong>{space?format(a.total):signed(a.delta)+' '+meta.unit}</strong>{headline[a.kind]}</h1>
+      <p>{caption[a.kind]}</p>
+      <a href={meta.url||'#source'}>{meta.name} {meta.url?'↗':'↓'}</a>
     </div>
-    <div className="focus" aria-live="polite"><ScanLine size={21}/><p>{focusText(a)} {space&&confirmations[a.focus.year]&&<a href={confirmations[a.focus.year].url}>NASA announcement ↗</a>}</p></div>
-    <details><summary>Statistics and biggest deviations</summary><p>Mean {format(a.mean)}{a.unit} · Annual slope {signed(a.slope)}{a.unit} · Endpoint change {signed(a.delta)}{a.unit}</p>
-    <p>Largest gaps from the fitted line · {a.spikes.map(([year,gap])=>year+' ('+signed(gap)+a.unit+')').join(', ')}</p></details>
+    {a.kind==='city'?<Globe location={locations[city]} city={city}/>:<dl className="bookends">
+      {[[a.start,a.first],[a.end,a.last]].map(([year,value])=><div key={year}>
+        <dt>{year}{space?' discoveries':a.kind==='global'?' anomaly':' value'}</dt><dd>{quantity(value,meta.unit)}</dd>
+      </div>)}
+    </dl>}
   </section>
+}
+
+function Chart({a,p,select,unit,fit,setFit}){
+  const space=a.kind==='space'
+  const metric={space:'Annual discoveries',global:'Annual anomaly · 1951–1980 baseline',city:'Annual mean air temperature',csv:'Recorded values'}[a.kind]
+  const info=observation(a,p,unit)
+  function click(state){
+    const match=a.points.find(pt=>pt.year===Number(state?.activeLabel))
+    if(match)select(match.year)
+  }
+  return <section className="analysis" id="analysis">
+    <div className="plot">
+      <div className="line">
+        <h2>{metric}{space?'':' ('+unit+')'}</h2>
+        <select aria-label="Chart layers" value={fit?'both':'observed'} onChange={event=>setFit(event.target.value==='both')}>
+          <option value="observed">Observed</option><option value="both">Observed + fitted trend</option>
+        </select>
+      </div>
+      <div className="chart">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+          <ComposedChart data={a.points} onClick={click} margin={{top:12,right:20,bottom:6,left:0}}>
+            <CartesianGrid vertical={false} stroke="#dde3de"/>
+            <XAxis dataKey="year" type={space?'category':'number'} domain={['dataMin','dataMax']} allowDecimals={false}
+              ticks={space?undefined:a.years.filter((_,i)=>i%Math.ceil(a.n/7)===0||i===a.n-1)}
+              axisLine={false} tickLine={false} minTickGap={18} interval="preserveStartEnd" tickMargin={7}/>
+            <YAxis width={65} domain={space?[0,'auto']:['auto','auto']} tickFormatter={format} axisLine={false} tickLine={false}/>
+            <Tooltip cursor={{fill:'#e6ebe7',stroke:'#9aa89e'}} formatter={v=>quantity(v,unit)} isAnimationActive={false}/>
+            {a.min<0&&a.peak>0&&<ReferenceLine y={0} stroke="#728278"/>}
+            {space?<Bar dataKey="value" name="Discovered" maxBarSize={42} radius={[2,2,0,0]} isAnimationActive={false}>
+              {a.points.map(pt=><Cell key={pt.year} fill={p.year===pt.year?'var(--accent)':'#a9bbc8'}/>)}
+            </Bar>:<Line dataKey="value" name="Observed" stroke="var(--accent)" strokeWidth={2.2} dot={a.n<40?{r:2.5}:false} isAnimationActive={false}/>}
+            {fit&&<Line dataKey="fit" name="Descriptive fit" stroke="#53625d" strokeDasharray="5 4" dot={false} isAnimationActive={false}/>}
+            {(!space||p.value===0)&&<ReferenceDot x={p.year} y={p.value} r={6} fill="var(--accent)" stroke="white" strokeWidth={2}/>}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="annotations">
+        {a.flat?<span>All {a.n} readings equal</span>:<button onClick={()=>select(a.peakYear)}>{a.peakCount>1?'First tied maximum':'Highest'} · {a.peakYear}</button>}
+        {a.gap?<button onClick={()=>select(a.gap.year)}>Largest gap from fit · {a.gap.year}</button>:<span>All points follow the line</span>}
+        {fit&&<span>Dashed line · descriptive fit</span>}
+      </div>
+    </div>
+    <aside aria-label="Selected observation">
+      <div className="line"><label htmlFor="observed">Observation</label>
+        <select id="observed" value={p.year} onChange={event=>select(+event.target.value)}>
+          {a.years.map(year=><option key={year}>{year}</option>)}
+        </select>
+      </div>
+      <div aria-live="polite">
+        <h2>{quantity(p.value,unit)}</h2>
+        <p>{info.compare}</p>
+        {info.history?<p>{info.history.text} <a href={info.history.url}>NASA ↗</a></p>:
+          <p>{a.kind==='global'?'The reference zero is the global average for 1951–1980.':a.kind==='city'?'This value averages all daily estimates for the selected year.':space?'The year identifies when these worlds entered the discovery record.':'The source file supplies a value for this year. Its cause is unknown.'}</p>}
+        {fit&&<small>Fit {quantity(p.fit,unit)} · Residual {quantity(p.residual,unit)}</small>}
+      </div>
+    </aside>
+  </section>
+}
+
+function Method({meta}){
+  return <details id="source"><summary>Source and methodology · {meta.name}</summary>
+    <p>{meta.version} · {meta.date} · {meta.unit}</p>
+    <p>{meta.definition} {meta.method}</p>
+    <p>{meta.limit}</p>
+    {meta.url&&<a href={meta.url}>{meta.url}</a>}
+    {meta.paper&&<p><a href={meta.paper}>Scientific reference ↗</a></p>}
+  </details>
 }
 
 function App(){
   const [kind,setKind]=useState('space')
   const [city,setCity]=useState('Delhi')
-  const [start,setStart]=useState(2010)
-  const [live,setLive]=useState(null)
+  const [from,setFrom]=useState(2010)
   const [file,setFile]=useState(sample)
-  const [selected,focus]=useState(null)
-  const space=kind==='space',global=kind==='global',local=kind==='city',csv=kind==='csv'
-  const source=csv?file:local?data.cities[city]:data[kind]
-  const fresh=local&&live?.city===city
-  const rows=fresh?live.rows:source.rows
-  const unit=csv?' '+file.unit:space?' planets':'°C'
-  const {facts:a,points}=useMemo(()=>describe(rows.filter(r=>r[0]>=start),kind,selected,city,unit),[rows,start,kind,selected,city,unit])
+  const [selected,select]=useState(null)
+  const [fit,setFit]=useState(false)
+  const [weather,setWeather]=useState(null)
+  const [notice,announce]=useState('')
+  const local=kind==='city'
+  const base=local?data.cities[city]:kind==='csv'?file:data[kind]
+  const live=local&&weather?.city===city?weather:null
+  const source=useMemo(()=>live?.fresh?{...base,...live}:base,[base,live])
+  const meta=useMemo(()=>metadata(kind,city,source),[kind,city,source])
+  const a=useMemo(()=>analyse(source.rows.filter(([year])=>year>=from),kind),[source,from,kind])
+  const p=a.points.find(pt=>pt.year===selected)||a.points.find(pt=>pt.year===a.peakYear)
+  const e=useMemo(()=>packet(a,meta,city,source.id||((source.fresh?'live:':'saved:')+meta.date+':'+(source.sample?'example':'original'))),[a,meta,city,source])
   useEffect(()=>{
-    if(!local) return
-    const controller=new AbortController()
-    const timeout=setTimeout(()=>controller.abort(),6000)
-    fetch('/api/weather?city='+city,{signal:controller.signal}).then(r=>r.json()).then(d=>{
-      if(!controller.signal.aborted&&d.fresh&&d.rows?.length===16&&d.rows.every(([y,v],i)=>y===2010+i&&Number.isFinite(v)))setLive({...d,city})
-    }).catch(()=>{}).finally(()=>clearTimeout(timeout))
-    return ()=>{controller.abort();clearTimeout(timeout)}
-  },[local,city])
-  function switchTo(id){
+    if(!local)return
+    return activeRequest(async signal=>{
+      const response=await fetch('/api/weather?city='+city,{signal:AbortSignal.any([signal,AbortSignal.timeout(5500)])})
+      const record=await response.json()
+      if(!response.ok||!record.fresh||record.rows.length!==base.rows.length||
+        !record.rows.every(([y,v],i)=>y===base.rows[i][0]&&Number.isFinite(v)))return null
+      return record
+    },result=>setWeather({city,...result}))
+  },[city,local,base])
+  function switchTo(id,nextFile=file){
+    const target=id==='city'?data.cities[city]:id==='csv'?nextFile:data[id]
+    const next=closestStart(target.rows,from)
+    announce(next===from?'':'From year adjusted to '+next+' to keep at least three recorded years.')
+    setFrom(next)
     setKind(id)
-    setStart(id==='csv'&&!file.sample?file.rows[0][0]:2010)
-    focus(null)
+    select(null)
+    if(id!=='city')setWeather(null)
   }
-  const label=space?'NASA Exoplanet Archive':global||file.sample&&csv?'NASA GISS · GISTEMP v4':local?'Open-Meteo · ERA5':file.name
+  useEffect(()=>{
+    const show=()=>{if(location.hash==='#source')document.getElementById('source').open=true}
+    window.addEventListener('hashchange',show)
+    show()
+    return ()=>window.removeEventListener('hashchange',show)
+  },[])
   return <div className={'app '+kind}>
-    <header><div className="wrap">
-      <div className="brand"><Orbit size={35} strokeWidth={2.4}/>orbit</div>
-      <nav>{tabs.map(([id,text,Icon])=><button key={id} aria-pressed={id===kind} onClick={()=>switchTo(id)}><Icon size={17}/>{text}</button>)}</nav>
+    <header><div className="wrap"><div className="brand">Orbit</div>
+      <nav>{Object.entries(datasets).map(([id,label])=><button key={id} aria-pressed={kind===id} onClick={()=>switchTo(id)}>{label}</button>)}</nav>
     </div></header>
     <main className="wrap">
-      {csv&&<UploadData load={v=>{setFile(v);setStart(v.rows[0][0]);focus(null)}}/>}
-      <section className="hero">
-        <div className="copy">
-          <div className="controls">
-            <label><CalendarDays size={16}/>{csv?'From':'Born in'} <select value={start} onChange={e=>{setStart(+e.target.value);focus(null)}}>
-              {rows.slice(0,-2).map(([y])=><option key={y}>{y}</option>)}
-            </select></label>
-            {local&&<select aria-label="Select city" value={city} onChange={e=>{setCity(e.target.value);focus(null)}}>{Object.keys(locations).map(x=><option key={x}>{x}</option>)}</select>}
-            <span>{start} – {a.end}</span>
-          </div>
-          <h1>{space?<><em>{format(a.total)}</em> new worlds<br/>in your lifetime.</>:<><em>{signed(a.delta)}{unit}</em><br/>{global?'Global anomaly change':local?'Change in '+city:'Change in your series'}</>}</h1>
-          <p>{space?'Every one of them lies beyond our solar system. Explore confirmed discoveries from '+start+' through '+a.end+', including your birth year.':global?'Compare two annual global temperatures against NASA’s 1951–1980 baseline. The dotted line shows the trend across every selected year.':local?'Annual mean air temperatures near '+city+' went from '+format(a.first)+'°C to '+format(a.last)+'°C. Each point averages every day of the year.':file.sample?'Explore NASA’s example or load your own annual measurements.':file.name+' · '+a.n+' observations. Missing years are skipped.'}</p>
-          <div className="source">{source.url?<a href={source.url} target="_blank" rel="noreferrer">{label} <ArrowUpRight size={14}/></a>:<span>User-provided data</span>}
-          {source.url&&<span>{fresh?'Live archive':'Snapshot'} · {fresh?live.date:data.accessed}</span>}</div>
-        </div>
-        {!csv&&<Globe key={kind} kind={kind} location={local?locations[city]:null}/>}
+      <section className="tools">
+        <strong>{datasets[kind]}</strong>
+        {local&&<label>City <select value={city} onChange={event=>{setCity(event.target.value);select(null);setWeather(null)}}>
+          {Object.keys(locations).map(name=><option key={name}>{name}</option>)}
+        </select></label>}
+        <label>From year <select value={from} onChange={event=>{setFrom(+event.target.value);select(null);announce('')}}>
+          {source.rows.slice(0,-2).map(([y])=><option key={y}>{y}</option>)}
+        </select></label><span>to {a.end}</span>
+        <small role="status">{source.sample?'Example CSV · ':''}{meta.version} · {meta.date}{local&&!live?' · Checking archive…':''}</small>
       </section>
-      <Chart facts={a} points={points} select={focus}/>
-      <Learn key={kind+":"+(local?city:"")} facts={a} points={points}/>
-      <footer>{space?'NASA Exoplanet Archive · Planetary Systems, one default record per planet, grouped by discovery year. The archive returns zero records for 1993.':local?<span>Grid centre {source.grid.join(', ')} · <a href="https://doi.org/10.24381/cds.adbb2d47">ECMWF ERA5 via Open-Meteo ↗</a></span>:global||file.sample?<a href="https://doi.org/10.1029/2023JD040179">NASA GISS annual J–D anomalies · Lenssen et al. (2024) ↗</a>:'Source · '+file.name}</footer>
+      {notice&&<small role="status">{notice}</small>}
+      {kind==='csv'&&<UploadData load={next=>{setFile(next);switchTo('csv',next)}}/>}
+      <Discovery a={a} meta={meta} city={city}/>
+      <Chart a={a} p={p} select={select} unit={meta.unit} fit={fit} setFit={setFit}/>
+      <Learn key={JSON.stringify(e.identity)} e={e} a={a} p={p}/>
+      <Method meta={meta}/>
     </main>
   </div>
 }

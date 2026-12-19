@@ -9,9 +9,12 @@ export function analyse(rows,kind) {
   const [peakYear,peak]=sorted[0], [minYear,min]=sorted.at(-1)
   const flat=peak===min
   const scale=Math.max(Math.abs(peak),Math.abs(min))||1
-  const mean=flat?first:rows.reduce((sum,[,y])=>sum+y/n,0)
+  const sum=rows.reduce((acc,[,y])=>acc+y,0)
+  const mean=flat?first:Number.isFinite(sum)?sum/n:rows.reduce((acc,[,y])=>acc+y/n,0)
   const denominator=years.reduce((sum,x)=>sum+(x-mid)**2,0)
-  const slope=flat?0:rows.reduce((sum,[x,y])=>sum+(x-mid)*(y-mean)/denominator,0)
+  const numerator=rows.reduce((acc,[x,y])=>acc+(x-mid)*(y-mean),0)
+  const slope=flat?0:Number.isFinite(numerator)?numerator/denominator:
+    rows.reduce((acc,[x,y])=>acc+(x-mid)/denominator*(y-mean),0)
   const tolerance=scale*Number.EPSILON*32
   const points=rows.map(([year,value])=>{
     const fit=mean+slope*(year-mid)

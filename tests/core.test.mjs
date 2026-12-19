@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import data from '../src/data.json' with {type:'json'}
 import {analyse,parseRows,quiz} from '../src/math.js'
 import {annual} from '../src/weather.js'
+import {packet,metadata} from '../src/insights.js'
 import explain from '../netlify/functions/explain.mjs'
 import weather from '../netlify/functions/weather.mjs'
 test('all saved series are complete',()=>{
@@ -24,12 +25,16 @@ test('regression and quiz',()=>{
 test('outage paths',async()=>{
  const old=global.fetch
  try{
- global.fetch=async()=>new Response(null,{status:429})
+ const calls=[]
+ global.fetch=async url=>{calls.push(url);return new Response(null,{status:429})}
  process.env.GROQ_API_KEY='test'
  const a=analyse(data.space.rows,'space')
- const r=await explain(new Request('https://example.org/api/explain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(a)}))
+ const r=await explain(new Request('https://example.org/api/explain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({evidence:packet(a,metadata('space',null,data.space),null,'saved')})}))
  assert.equal((await r.json()).mode,'local')
  const w=await weather(new Request('https://example.org/api/weather?city=Delhi'))
  assert.deepEqual((await w.json()).rows,data.cities.Delhi.rows)
+ assert.equal(calls.length,2)
+ assert.match(calls[0],/api.groq.com/)
+ assert.equal(calls[1],data.cities.Delhi.url)
  }finally{global.fetch=old}
 })

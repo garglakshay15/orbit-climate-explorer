@@ -1,118 +1,98 @@
-import React, {useState,useEffect} from 'react'
-import {ArrowUp, BookOpen, Brain, GraduationCap, Sparkles} from 'lucide-react'
-import {answer,format,lesson,matchQuestion,signed,starters,kepler,confirmations} from './insights.js'
+import React,{useEffect,useState} from 'react'
 import {quiz} from './math.js'
+import {localStory,quantity,format,rate,prompts,directAnswer,concepts,localConcept,unknown} from './insights.js'
+import {activeRequest,interpret} from './request.js'
 
-const cache = new Map()
-async function consult(payload,signal) {
-  const body = JSON.stringify(payload)
-  if (cache.has(body)) return cache.get(body)
-  try {
-    const response = await fetch('/api/explain',{
-      method:'POST',headers:{'content-type':'application/json'},body,
-      signal:AbortSignal.any([signal,AbortSignal.timeout(8500)])
-    })
-    if (!response.ok) return
-    const result = await response.json()
-    if (result.mode==='groq') {
-      if (cache.size>=80) cache.delete(cache.keys().next().value)
-      cache.set(body,result)
-      return result
-    }
-  } catch { return }
-}
-
-function Ask({facts,points}) {
-  const [text,setText] = useState('')
-  const [question,send] = useState('')
-  const [reply,setReply] = useState('')
-  const [busy,setBusy] = useState(false)
-  useEffect(()=>{
-    if (!question) return
-    const controller = new AbortController()
-    const request = matchQuestion(question,facts,points)
-    const local = answer(facts,points,request)
-    const classify = request.intent==='classify'
-    setBusy(classify)
-    setReply(classify?'':local)
-    consult({...facts,question},controller.signal).then(result=>{
-      if (controller.signal.aborted) return
-      setBusy(false)
-      setReply(answer(facts,points,request,result?.intent))
-    })
-    return ()=>controller.abort()
-  },[question,facts,points])
-  return <section className="ask">
-    <h2><Sparkles size={21}/> Ask Orbit about this dataset</h2>
-    <form onSubmit={e=>{e.preventDefault();if(text.trim()){send(text.trim());setText('')}}}>
-      <input aria-label="Ask Orbit" maxLength={180} value={text} onChange={e=>setText(e.target.value)}
-        placeholder={'Compare '+facts.start+' and '+facts.end+'…'}/>
-      <button aria-label="Ask question" disabled={!text.trim()}><ArrowUp size={20}/></button>
-    </form>
-    <div className="chips">{starters(facts).map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
-    {question&&<div className="reply" aria-live="polite"><b>{question}</b><p>{busy?'Checking the chart…':reply}</p>
-    {facts.kind==='space'&&question.includes('2016')&&<a href={kepler}>NASA · Kepler announcement ↗</a>}</div>}
-  </section>
-}
-
-function Quiz({facts}) {
-  const [answers,set] = useState({})
-  const items = quiz(facts)
-  return <div className="cards">{items.map(({question,options,answer,why},index)=>
-    <fieldset key={index}><legend>{question}</legend>
-      {options.map(value=><button key={value} aria-pressed={answers[index]===value}
-        onClick={()=>set({...answers,[index]:value})}>{value}</button>)}
-      {answers[index]!==undefined&&<p role="status">{answers[index]===answer?'Correct. ':'Try again. '}{why}</p>}
-    </fieldset>)}</div>
-}
-
-function Story({facts}) {
-  const [response,setResponse] = useState(null)
-  const key = JSON.stringify(facts)
-  const cards = response?.key===key ? response.cards : null
-  useEffect(()=>{
-    const controller = new AbortController()
-    const timer = setTimeout(()=>consult(facts,controller.signal).then(result=>{
-      if (!controller.signal.aborted && result?.cards?.length===3) setResponse({key,cards:result.cards})
-    }),250)
-    return ()=>{clearTimeout(timer);controller.abort()}
-  },[key])
-  const fallback = lesson(facts)
-  return <><div className="cards story-row" data-dataset={facts.kind} data-city={facts.city||undefined}>{['In Your Lifetime','The Plot Twist','Why It Matters'].map((label,i)=>
-    <article key={label}>
-      <span className="cap">{label}</span>
-      <h3>{fallback.titles[i]}</h3>
-      {cards?.[i]?.question&&<p className="story-question">{cards[i].question}</p>}
-      <p>{[fallback.hook,fallback.twist,fallback.takeaway][i]}</p>
-      {i===1&&facts.kind==='space'&&confirmations[facts.spikes[0][0]]&&<a href={confirmations[facts.spikes[0][0]].url}>NASA · Kepler ↗</a>}
+function Story({e,story}) {
+  const ai=story?.cards?.length===3
+  const cards=ai?story.cards:localStory(e)
+  return <>
+    <div className="columns story">{cards.map((c,i)=><article key={c.role}>
+      <span className="label">{['Context','Discovery','Significance'][i]}</span>
+      <h3>{c.title}</h3>
+      <p>{c.reverse?c.reason+' '+c.body:c.body+' '+c.reason}</p>
+      {c.url?<a href={c.url}>NASA · Kepler announcement ↗</a>:<a href="#source">Source & method ↓</a>}
     </article>)}</div>
-    <small className="story-status">{cards?'Groq-assisted story':'Chart-based story'} · Numbers calculated in Orbit</small></>
+    <small role="status">{ai?'Groq selected evidence and interpretation · Orbit verified each reference. Descriptive only.':
+      story===undefined?'Calculated from the chart · Checking interpretations…':'Calculated from the chart · Local interpretation'}</small>
+  </>
 }
 
-function Concept({facts:a}) {
-  const [year,residual] = a.spikes[0]
-  return <div className="cards">
-    <article><span className="cap">Ordinary least squares</span><h3>{a.n} annual observations</h3>
-    <p>Let x be the year and y the observed value. The fitted line minimises the sum of squared vertical distances to the points.</p>
-    <strong>m = Σ[(x − x̄)(y − ȳ)] / Σ(x − x̄)²</strong></article>
-    <article><span className="cap">Slope</span><h3>{signed(a.slope)}{a.unit} / year</h3>
-    <p>{lesson(a).trend} The mean of all {a.n} observations is {format(a.mean)}{a.unit}.</p></article>
-    <article><span className="cap">Residuals</span><h3>{Math.abs(residual)<1e-9?'The points line up':year+' stands out'}</h3>
-    <p>Subtract the fitted value from the observed value. The largest absolute gap occurs in {year}, with a signed residual of {signed(residual)}{a.unit}. A trend alone cannot establish cause.</p></article>
+function Concept({a,p,unit}){
+  return <div className="columns">
+    <article><h3>The dashed line</h3><p>Switch on the fit above. It minimises the sum of squared vertical gaps across {a.n} readings. In {p.year} it estimates {quantity(p.fit,unit)}. It describes this period only.</p></article>
+    <article><h3>{rate(a.slope)} {unit} per year</h3>
+      <p>Multiply each year’s distance from the mean year by its value’s distance from the mean ({quantity(a.mean,unit)}). Divide their sum by the sum of squared year distances.</p>
+      <code>m = Σ[(x − x̄)(y − ȳ)] / Σ(x − x̄)²</code></article>
+    <article><h3>The gap in {p.year}</h3>
+      <p>Subtract the fitted value from the highlighted reading. A negative residual sits below the line. The fit uses actual calendar years.</p>
+      <code>{format(p.value)} − ({format(p.fit)}) ≈ {quantity(p.residual,unit)}</code>
+    </article>
   </div>
 }
 
-export default function Learn({facts,points}) {
-  const [tab,choose] = useState(0)
-  const tabs = [[BookOpen,'Story'],[GraduationCap,'Concept'],[Brain,'Quiz']]
-  const key = JSON.stringify(facts)
+function Quiz({a,answers,setAnswers}){
+  return <div className="columns">{quiz(a).map((q,i)=><fieldset key={i}>
+    <legend>{q.question}</legend>
+    {q.options.map(option=><button key={option} aria-pressed={answers[i]===option}
+      onClick={()=>setAnswers({...answers,[i]:option})}>{option}</button>)}
+    {answers[i]!==undefined&&<p role="status">{answers[i]===q.answer?'Correct. ':'Try again. '}{q.why}</p>}
+  </fieldset>)}</div>
+}
+
+function Ask({e,a}){
+  const [text,setText]=useState('')
+  const [query,setQuery]=useState('')
+  const [response,setResponse]=useState('')
+  function ask(value){
+    if(!value.trim()||value.trim()===query)return
+    setResponse('')
+    setQuery(value.trim())
+    setText('')
+  }
+  useEffect(()=>{
+    if(!query)return
+    const direct=directAnswer(query,e,a)
+    if(direct!==null){setResponse(direct);return}
+    return activeRequest(signal=>interpret(e,query,signal),result=>{
+      const answers=concepts(e)
+      setResponse(result&&Object.hasOwn(answers,result.concept)?
+        'AI-matched explanation · '+answers[result.concept]:localConcept(query,e)||unknown)
+    })
+  },[e,query,a])
+  return <section className="ask">
+    <form onSubmit={event=>{event.preventDefault();ask(text)}}>
+      <label htmlFor="query">Ask Orbit</label>
+      <input id="query" maxLength={180} value={text} onChange={event=>setText(event.target.value)}
+        placeholder={'Compare '+a.start+' and '+a.end}/>
+      <button disabled={!text.trim()}>Ask ↗</button>
+    </form>
+    <div className="prompts">{prompts(e).map(q=><button key={q} onClick={()=>ask(q)}>{q}</button>)}</div>
+    {query&&<div className="answer" aria-live="polite"><strong>{query}</strong><p>{response||'Checking this selection…'}</p></div>}
+  </section>
+}
+
+export default function Learn({e,a,p}){
+  const [tab,choose]=useState(0)
+  const [answers,setAnswers]=useState({})
+  const [story,setStory]=useState()
+  useEffect(()=>activeRequest(signal=>interpret(e,undefined,signal),setStory),[e])
   return <section className="learn">
-    <div className="workspace">
-      <div className="modes" role="tablist" aria-label="Learning workspace">{tabs.map(([Icon,title],i)=><button key={title} id={"learn-tab-"+i} role="tab" aria-selected={i===tab} aria-controls="learn-panel" onClick={()=>choose(i)}><Icon size={18}/>{title}</button>)}</div>
-      <div id="learn-panel" role="tabpanel" aria-labelledby={"learn-tab-"+tab} key={key+":"+tab}>
-        {tab===0?<Story facts={facts}/>:tab===1?<Concept facts={facts}/>:<Quiz facts={facts}/>}
-      </div>
-      <Ask key={key} facts={facts} points={points}/>
+    <div className="tabs" role="tablist" aria-label="Explore the evidence">
+      {['Story','Concept','Quiz'].map((name,i)=><button key={name} id={'tab'+i} role="tab"
+        aria-selected={tab===i} aria-controls="lesson" onClick={()=>choose(i)}
+        onKeyDown={event=>{
+          if(!['ArrowLeft','ArrowRight'].includes(event.key))return
+          const next=(i+(event.key==='ArrowRight'?1:2))%3
+          choose(next)
+          document.getElementById('tab'+next).focus()
+        }}>{name}</button>)}
+      <a href="#analysis">Back to chart ↑</a>
     </div>
+    <div id="lesson" role="tabpanel" aria-labelledby={'tab'+tab}>
+      {tab===0?<Story e={e} story={story}/>:tab===1?<Concept a={a} p={p} unit={e.source.unit}/>:
+        <Quiz a={a} answers={answers} setAnswers={setAnswers}/>}
+    </div>
+    <Ask e={e} a={a}/>
   </section>
 }

@@ -17,7 +17,8 @@
     "lucide-react": "^0.539.0",
     "zod": "^3.25.76",
     "@fontsource-variable/manrope": "^5.2.5",
-    "cobe": "0.6.4"
+    "cobe": "0.6.4",
+    "@fontsource-variable/source-serif-4": "^5.2.5"
   },
   "devDependencies": {
     "vite": "^7.1.2",
