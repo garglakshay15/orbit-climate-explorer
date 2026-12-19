@@ -1,0 +1,45 @@
+@import "tailwindcss";
+:root{font-family:"Manrope Variable",sans-serif;color:#182443;background:#f5f7fb;--blue:#354dce}
+.wrap{width:min(1080px,93%);margin:auto}
+header{background:white;border-bottom:1px solid #e4e7f2;padding:16px 0}
+.brand{display:flex;align-items:center;gap:8px;font-size:26px;letter-spacing:-1.6px;font-weight:850}
+.brand svg,h1 span,.hero strong,a{color:var(--blue)}
+.eyebrow{font-size:11px;letter-spacing:1.7px;font-weight:800;text-transform:uppercase;color:#536386}
+.intro{margin:32px 0 24px}
+h1{font-size:clamp(38px,6vw,68px);letter-spacing:-.065em;line-height:1.14;font-weight:800}
+p{line-height:1.65;color:#4e5c78;margin:7px 0}
+nav,.legend,.hero,.upload{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+button,select,input::file-selector-button{cursor:pointer;background:white;border:1px solid #dce1ed;border-radius:12px;font-weight:700;padding:11px 16px;font-size:14px;display:inline-flex;align-items:center;gap:8px}
+button:hover,select:hover{border-color:var(--blue)}
+button[aria-pressed=true],button.chosen,input::file-selector-button{background:#213471;color:white;border-color:#213471}
+select{padding:6px 10px;border-radius:8px}
+label,small,.legend,.source,details{font-size:13px;color:#526180;font-weight:600}
+article,aside,.upload{margin:18px 0;border:1px solid #e2e6f0;border-radius:24px;padding:clamp(16px,3vw,32px);background:white;box-shadow:0 7px 25px #20387406}
+.status{color:#236b60;letter-spacing:1px}
+h2{font-size:clamp(21px,3vw,29px);letter-spacing:-.04em;font-weight:800;margin:14px 0 6px;line-height:1.25}
+.hero{gap:20px}
+.hero strong{font-size:clamp(36px,5vw,58px);letter-spacing:-.045em;line-height:1.2;overflow-wrap:anywhere}
+.hero p{font-size:14px;font-weight:600}
+.chart{height:clamp(220px,32vh,350px);font-size:12px;margin:14px 0 4px}
+.legend{justify-content:center;font-size:12px}
+i{background:#455ad9;height:11px;width:11px;border-radius:3px}
+em{border-top:2px dashed #dd632d;width:22px;margin-left:10px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);background:#f3f6ff;border-radius:15px;margin:20px 0;padding:18px 0}
+.stats div{padding:0 8%;overflow-wrap:anywhere}
+.stats div+div{border-left:1px solid #dbe1f1}
+.stats b{display:block;font-size:clamp(15px,2vw,21px);margin-top:3px}
+summary{cursor:pointer;color:var(--blue)}
+.source{margin-top:15px;line-height:1.65;overflow-wrap:anywhere}
+a{text-decoration:underline;text-underline-offset:3px}
+a svg{display:inline}
+aside{margin-bottom:60px;background:#edf1ff}
+aside nav button[aria-pressed=true]{background:var(--blue)}
+.lesson{max-width:790px;margin-top:22px}
+.note{border-left:3px solid #e47b45;padding-left:14px;margin:20px 0}
+fieldset{margin:16px 0}
+legend{font-weight:750;margin-bottom:8px}
+fieldset button{margin:0 6px 6px 0}
+.upload p,.upload h2{width:100%}
+input{max-width:100%}
+[role=alert]{color:#a43125}
+@media(max-width:650px){nav{display:grid;grid-template-columns:1fr 1fr;gap:6px}button{font-size:12px;padding:10px 7px;justify-content:center}aside nav{grid-template-columns:1fr}aside nav button{padding:8px}.hero{gap:2px}.hero p{width:100%}.stats small{font-size:11px}.stats div{padding:0 6px}.intro{margin:22px 0 16px}.eyebrow{font-size:10px}.chart{margin-left:-12px}.stats b{font-size:13px}}
